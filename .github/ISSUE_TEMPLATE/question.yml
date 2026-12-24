@@ -1,0 +1,15 @@
+name: Question / 使用咨询
+description: Get help with setup or usage. 安装与使用问题。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read SUPPORT.md first. Use sample data only. Remove session URLs, network details, credentials, CSV and backups.
+        请先阅读 SUPPORT.md。切勿公开真实网络信息、会话链接、凭据、导出数据或备份。
+        For a private contact request, ask for a channel only. 私密联系请求请勿附加事件详情。
+  - type: textarea
+    id: question
+    attributes:
+      label: Question / 问题
+    validations:
+      required: true

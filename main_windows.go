@@ -25,7 +25,10 @@ import (
 	"routepane/internal/winroute"
 )
 
-//go:embed web/index.html web/assets
+// Only package the files served by the host, even in a local development build.
+//
+//go:embed web/index.html web/assets/app.js web/assets/logo.svg
+//go:embed web/assets/style.css web/assets/topology.css web/assets/dialogs.css
 var embedded embed.FS
 
 // Start only this executable. The optional draft is a base64url UI hint.

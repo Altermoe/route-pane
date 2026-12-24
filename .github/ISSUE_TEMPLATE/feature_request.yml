@@ -1,0 +1,27 @@
+name: Feature request / 功能建议
+description: Explain a routing problem and your preferred workflow. 描述你想解决的选路问题。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use fictional addresses and adapter names. Keep private links, backups and network exports out of the issue.
+        请使用模拟网络数据。不要上传会话链接、备份或导出文件。
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do? / 你想解决什么问题？
+      description: Describe the current workflow and where it falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired result / 期望结果
+      description: Give an example of how you would tell that it worked.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Alternatives and system impact / 备选方案和系统影响
+      description: Would this change routes, require elevation, retain data or need a recovery step?

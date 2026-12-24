@@ -1,12 +1,4 @@
 import { build } from 'esbuild'
+import { buildOptions } from './build-options.mjs'
 
-await build({
-  entryPoints: ['web/src/main.tsx'],
-  outfile: 'web/assets/app.js',
-  bundle: true,
-  minify: true,
-  target: 'es2022',
-  jsx: 'automatic',
-  legalComments: 'inline',
-  define: { 'process.env.NODE_ENV': '"production"' },
-})
+await build(buildOptions)

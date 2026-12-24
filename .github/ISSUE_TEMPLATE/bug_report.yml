@@ -1,0 +1,59 @@
+name: Bug report / 故障报告
+description: Describe an unexpected result using sample data. 请用模拟数据描述异常。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Stop if this may be a security issue.** See SECURITY.md and report privately.
+        Never post session links, real IPs, gateways, domains, MACs, interface or VPN names, exports or backup files.
+        安全问题请私下报告。请用模拟数据替换网络信息，勿上传会话链接、真实配置、CSV 或备份。
+  - type: input
+    id: environment
+    attributes:
+      label: Build and environment / 版本与环境
+      description: RoutePane version or commit, Windows version, WebView2 or browser version if known
+      placeholder: dev, Windows 11 x64, WebView2
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Entry point / 运行模式
+      options:
+        - Desktop / 桌面
+        - Browser / 浏览器
+        - Build or startup / 构建或启动
+    validations:
+      required: true
+  - type: dropdown
+    id: privileges
+    attributes:
+      label: Privileges / 权限
+      options:
+        - Standard / 普通
+        - Administrator / 管理员
+        - During UAC / 提权过程
+        - Unknown / 未知
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: Use example addresses such as 192.0.2.10. Do not repeat a risky operation.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed results / 预期和实际结果
+      description: For changes, say whether the active or persistent table changed, or the outcome is unknown.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy / 隐私
+      options:
+        - label: I removed private network data and credentials. 我已移除敏感信息和凭据。
+          required: true

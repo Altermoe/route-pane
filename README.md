@@ -1,108 +1,54 @@
-# RoutePane · Windows 路由管理
+# RoutePane
 
-双击 `RoutePane.exe`，在独立 Windows 窗口里查看 **我的上网路径**。这里能看出电脑从哪张网卡上网、哪些地址走 VPN，也能查询某个网站或 IP 会走哪条路。默认启动不显示控制台、不打开外部浏览器，也不需要监听本机端口。
+**Which network will Windows use for this address?** Enter a domain or IP to see the source address, network adapter, next hop and matching route. RoutePane also lets you inspect the full routing table and manage static routes.
 
-如果你下载的是源码，请先按[构建和验证](#构建和验证)中的步骤生成 `bin\RoutePane.exe`。
+[简体中文使用手册](README.zh-CN.md) · [Build from source](#build-from-source) · [Troubleshooting](docs/troubleshooting.md) · [Roadmap](docs/roadmap.md)
 
-桌面版使用 Wails v3 和系统的 **Microsoft Edge WebView2 Runtime**。运行 EXE 无需安装 Go、Node.js 或 Wails CLI。若系统缺少 WebView2，可安装[微软运行时](https://developer.microsoft.com/microsoft-edge/webview2/)或使用下方的浏览器兼容模式。当前发布目标为 Windows x64。
+**Windows x64 · Simplified Chinese interface · Source preview · [MIT](LICENSE)**
 
-关闭窗口会结束该窗口的会话。请等正在进行的更改完成再退出。普通窗口与管理员窗口独立，已提交的路由不会因关闭应用而回退。托盘、单实例和设置持久化等后续功能见 [Windows 桌面计划](docs/windows-desktop-plan.md)。
+![RoutePane showing the route to a private address through an office VPN, using sample data](docs/lookup.png)
 
-## 查看上网路径
+## Try a lookup
 
-![简洁模式的上网路径](docs/topology.png)
+1. [Build RoutePane](#build-from-source) and open `bin\RoutePane.exe` as a normal user. The desktop app uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). It opens its own window without a local TCP listener.
+2. Open **路由查询** (route lookup), enter `127.0.0.1` and click **查询路由**. This checks the local loopback route without changing anything.
+3. Try a destination you care about. For example, with an existing VPN connected, check which interface Windows selects for an internal IP. Domain names use the system resolver. Switch between resolved addresses to compare their routes.
 
-首页默认显示 IPv4 和 IPv6 的默认出口，以及手动配置的静态路由。**其他所有网站（默认出口）** 接收没有更具体规则的流量。如果有多个出口，输入目标地址即可核对 Windows 的实际选择。
+The diagram shows the decision on this computer. RoutePane uses `GetBestRoute2` without probing the destination. An application proxy, further hops or a remote firewall can affect connectivity. RoutePane cannot create a VPN, join two LANs or configure a remote router.
 
-- 打开 **显示系统自动路由** 可展开其余活动路由。开关后的数字随当前路由表变化。开关只改变显示范围。
-- 鼠标经过目标可高亮整条路径，点击目标或末段连线查看详情。点击网卡可筛选路径。长图可以连续滚动，页面只渲染可视区域附近的节点。
-- **直接相连** 表示流量无需交给另一台路由器。VMware 网卡显示 VMnet 编号。悬停或打开详情可以查看 Windows 原名。
-- “手动”按 Windows 的路由协议、来源和回环标记判断。VPN 或第三方程序添加的静态路由也可能符合这些条件。默认出口单独计数。
+## Explore the network
 
-## 查询一个网站或 IP
+![Default gateways and manually configured routes grouped by adapter, using sample data](docs/topology.png)
 
-在首页或 **路由查询** 中输入 `10.20.0.9`、`example.com` 或 IPv6 地址，点击 **查询路由**。输入域名时会通过系统解析器查询 IP。若有多个结果，默认展示解析顺序中首个找到路由的地址，可切换 IP 分别比对。直接输入 IP 无需域名解析。
+- **拓扑图** groups default and static routes by adapter. Expand system routes, select an adapter to filter or click a destination to inspect it.
+- **路由表** lists active IPv4 and IPv6 routes. Compare route and interface metrics, filter by gateway or adapter, and export all matching rows to CSV.
+- **网络接口** shows addresses, gateways, link status, speed and MTU. Check the [full guide](README.zh-CN.md) for more screenshots and controls.
 
-![查询命中办公 VPN 的示例](docs/lookup.png)
+## Changing a route
 
-图中高亮 **本机 → 网卡 → 网关或直接相连 → 目标 IP**，并列出本机源地址和匹配的网段。原先折叠的系统路径也能显示。查询通过 `GetBestRoute2` 读取本机选路，不向目标发送测试流量。能找到路由不保证网站可用。浏览器代理、不同域名解析结果等因素也可能影响实际访问。
+> **Preview feature.** Real UAC transitions, administrator writes, recovery after loss of connectivity and reboot persistence still need [isolated Windows testing](docs/testing.md). Changing a default route can disconnect a remote session immediately. Use a recoverable test machine with local console access.
 
-## 添加或修改路由
+A normal session is read-only. **添加路由** opens a guided flow. Approving UAC opens a separate administrator window where you can review and confirm the rule. You can also change the metric of an editable route or delete it. Persistence is optional on creation. Changes to an existing persistent route also affect its saved configuration.
 
-普通启动为只读模式。点击 **添加路由** 会先提示授权。选择 **以管理员身份重启并继续** 并通过系统提示后，独立的管理员窗口将打开向导，原窗口保持只读。若从拓扑图开始添加，所选网卡、网关和目标会随草稿带过去。请在新窗口核对，授权本身不会提交路由。
+Before a write, RoutePane saves the affected route and its intended values under `%LOCALAPPDATA%\RoutePane\Backups` for the administrator account. A backup alone cannot confirm success. **撤销上一步** can undo the last successful change in the same administrator session if the state still matches. Closing the app leaves applied changes in place.
 
-![添加路由的三种场景及实时预览](docs/add.png)
+## Build from source
 
-| 目的 | 操作 |
-| --- | --- |
-| 访问公司内网 | 先连接公司网络或 VPN，填入公司提供的地址或网段，如 `10.20.0.0/16`，核对推荐网卡。 |
-| 指定一个 IP | 输入单个地址即可。程序会为 IPv4 自动补 `/32`，为 IPv6 补 `/128`。 |
-| 调整默认出口 | 选择 IPv4 或 IPv6，再选网卡与网关。若已存在相同路径，向导会提示调整已有静态路由的优先级，或提示该路径由系统维护。 |
-| 沿图上路径添加 | 点击网卡或网关旁的 **+**，或从 **+** 拖到网关或目标。拖动只预填参数，保留原有路由。 |
-| 修改或删除 | 在详情中点击 **修改优先级** 或 **删除**。可直接点击拓扑图上手动路由旁的删除按钮，再核对并确认。 |
-
-网关留空表示直接相连。IPv6 链路本地网关可以附带网卡编号，如 `fe80::1%12`。高级选项默认收起，初始路由优先级为 5。Windows 先按更具体的目标网段匹配，范围相同时优先使用路由与网卡优先级总和较小的路径。向导中的效果预览描述新规则，添加后可在 **路由查询** 中验证。
-
-## 重启后保留、备份与撤销
-
-- **重启电脑后保留** 默认关闭。关闭时只添加活动路由，重启或网络重新连接后可能消失。开启时同时配置 Windows 持久路由。退出 RoutePane 不会自动撤销网络更改。
-- 手动路由详情会读取持久配置。修改优先级或删除时，如果存在同一条持久路由，会同步处理。程序使用 Windows 自带的 PowerShell、NetTCPIP 模块和 netsh，在写入前核对配置，无法确定时停止写入。
-- **操作前自动备份**。管理员服务会将本次涉及的单条路由、网卡标识、活动与持久优先级的原值和计划值保存到 `%LOCALAPPDATA%\RoutePane\Backups` 中的 JSON 文件。备份失败会阻止写入。文件保存在管理员账户下，可能包含内网地址，请妥善保管。记录在操作前生成，不能据此断定写入成功。
-- **撤销上一步** 可恢复当前管理员会话最近一次成功更改，刷新后仍可用。撤销会再次检查网卡和两份配置。网卡已断开、路由被其他程序更改或存在冲突时，程序会拒绝覆盖。退出管理员会话后，备份文件仍在，不能通过界面重放历史文件。
-- **更改默认出口可能中断上网或远程会话。** 建议保留本机管理员窗口，先用临时规则验证。若网络异常，在本机点击 **撤销上一步** 并确认。程序不会根据连通性自行回退。
-
-## 专业查询与导出
-
-![完整的活动路由表](docs/routes.png)
-
-**路由表** 独立展示 Windows 活动路由，首页折叠和筛选不会影响它。按 `/` 聚焦搜索框，可查询目标、网关、网卡原名或别名、精确的 `#接口编号` 和协议。点击表头切换升序、降序和默认排序。表格保留分页，CSV 导出包含所有匹配页、完整网卡名、原始网关地址，以及路由跃点数、接口跃点数和合计。
-
-**网络接口** 展示连接状态、地址、网关、速率、MTU 等信息，点击 **查看关联路由** 可返回已筛选的表格。设置中可切换紧凑表格、更改自动刷新间隔或关闭刷新。默认每 30 秒刷新一次，网页隐藏或打开弹窗时暂停。
-
-## 浏览器兼容模式
-
-显式指定 `-port` 或 `-no-browser` 时使用原有本机服务。程序只监听 `127.0.0.1`，每次启动生成独立的私有链接。请勿分享链接或包含链接的截图。关闭网页不会停止兼容模式的服务，请在服务控制台按 Ctrl+C 退出。
-
-```powershell
-# 随机端口，打开默认浏览器
-.\bin\RoutePane.exe -port 0
-
-# 指定端口，只输出会话链接
-.\bin\RoutePane.exe -port 8790 -no-browser
-```
-
-## 构建和验证
-
-开发环境建议使用 Windows x64、Go 1.26 或更高版本及 Node.js 24 或更高版本。首次构建需要下载依赖。Go 模块锁定 Wails v3.2.0，无需额外的 Wails CLI。
+Use Windows x64, PowerShell 7, Go 1.26+ and Node.js 24+ with npm. The first build downloads dependencies. The build script installs from the lockfile, checks TypeScript, builds the UI, generates Windows resources, runs frontend and Go tests and produces a single GUI executable.
 
 ```powershell
 .\build.ps1
 .\bin\RoutePane.exe
 ```
 
-构建脚本会安装前端依赖、检查 TypeScript、打包页面、从现有 SVG 生成 Windows 图标及应用清单、运行前端与 Go 测试，最后按 `production` 和 Windows GUI 子系统构建单个 EXE。依赖已安装时可运行 `.\build.ps1 -SkipInstall -Run`。更改界面后需要重新构建 EXE。重新构建前请关闭正在运行的旧版本。
+For another build with the same dependencies, run `.\build.ps1 -SkipInstall`. The executable embeds the UI. Rebuild it after editing the frontend. End users need no Go, Node.js or Wails CLI.
 
-```powershell
-.\scripts\check-desktop.ps1 -RequireContent
-npm.cmd test
-npm.cmd run test:e2e
-```
+**Browser mode** is available with `.\bin\RoutePane.exe -port 0`. This opens a private session on `127.0.0.1`. Keep the entire link private. Press Ctrl+C in the service console to stop the session. Closing the browser tab leaves the service running.
 
-桌面测试需要交互式 Windows 会话。它会打开构建产物，检查窗口可见性和退出行为。`-RequireContent` 还会使用 Windows UI Automation 核对页面和连接状态、查询 `127.0.0.1`，并检查主进程没有 TCP 监听。脚本仅关闭自己启动的实例。
+## Contribute
 
-浏览器测试使用已构建的 EXE 和本机 Edge。可在当前 PowerShell 窗口设置 `$env:BROWSER_CHANNEL = 'chrome'` 改用已安装的 Chrome。测试允许读取真实路由与网卡信息、查询回环地址和 localhost。提权、添加、修改、删除、撤销、域名多地址切换和 1,000 条路由滚动使用模拟数据。测试结束后会停止测试服务。真实管理员写入、断网恢复和重启后留存未在本机执行验证。
+[Development and tests](CONTRIBUTING.md) · [Architecture](docs/architecture.md) · [Release checks](docs/releasing.md) · [Changelog](CHANGELOG.md) · [Code of conduct](CODE_OF_CONDUCT.md)
 
-运行 `npm.cmd run preview` 可从已构建的前端资源重新生成示例截图。该脚本使用独立的模拟数据，无需启动本机服务。说明图位于 `docs`，其他界面和窗口尺寸的预览位于 `artifacts`。
+Questions and reports are welcome in English or Chinese. [Use sample data](SUPPORT.md) and keep session URLs, backups and real network exports private. Report suspected security problems through [private disclosure](SECURITY.md).
 
-## 实现位置
-
-| 目录 | 作用 |
-| --- | --- |
-| `main_windows.go` | 创建会话、加载内嵌资源、请求 Windows 管理员授权，按参数选择桌面或浏览器入口。 |
-| `desktop_windows.go` | Wails v3 窗口、WebView2 检查、内存中的请求处理和退出保护。普通与管理员窗口使用各自的 WebView2 数据目录。 |
-| `internal/buildres` | 生成 EXE 图标、启动权限和高 DPI 应用清单。 |
-| `internal/host` | 同源 HTTP API、会话凭据、请求大小和字段校验。 |
-| `internal/winroute` | 通过 Windows IP Helper 读取、查询及修改活动路由，通过 NetTCPIP 与 netsh 核对及写入持久路由。 |
-| `internal/adapters` | 通过 `GetAdaptersAddresses` 读取网卡信息，检查进程令牌权限。 |
-| `internal/routing` | 参数校验、域名解析、两份路由配置的协调、操作备份和冲突检查。 |
-| `web/src` | React 和 TypeScript 页面。拓扑图使用 SVG 连线、可见区域渲染和原生指针交互。 |
+RoutePane is distributed under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for the components included in the executable.

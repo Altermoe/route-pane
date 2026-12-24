@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"flag"
 	"fmt"
 	"image"
 	"log"
@@ -13,11 +14,18 @@ import (
 	"github.com/srwiley/oksvg"
 	"github.com/srwiley/rasterx"
 	"github.com/tc-hib/winres"
+	"github.com/tc-hib/winres/version"
 )
 
 func main() {
 	log.SetFlags(0)
-	rs, err := resources("web/assets/logo.svg")
+	tag := flag.String("release-tag", "", "exact release tag at HEAD (default: development build)")
+	flag.Parse()
+	info, err := buildVersion(*tag)
+	if err != nil {
+		log.Fatal(err)
+	}
+	rs, err := resources("web/assets/logo.svg", info)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -31,7 +39,7 @@ func main() {
 	}
 }
 
-func resources(logo string) (*winres.ResourceSet, error) {
+func resources(logo string, info version.Info) (*winres.ResourceSet, error) {
 	svg, err := oksvg.ReadIcon(logo, oksvg.StrictErrorMode)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", logo, err)
@@ -53,6 +61,7 @@ func resources(logo string) (*winres.ResourceSet, error) {
 		return nil, fmt.Errorf("encode application icon: %w", err)
 	}
 	var rs winres.ResourceSet
+	rs.SetVersionInfo(info)
 	// Wails v3 looks up the window icon by group ID 3.
 	if err := rs.SetIcon(winres.RT_ICON, icon); err != nil {
 		return nil, fmt.Errorf("set application icon: %w", err)

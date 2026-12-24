@@ -2,9 +2,10 @@
   "name": "routepane",
   "type": "module",
   "private": true,
-  "version": "1.0.0",
+  "license": "MIT",
   "scripts": {
     "preview": "node scripts/preview.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
     "format": "prettier --write web/src web/test web/assets/*.css scripts/*.mjs web/index.html",
     "build": "tsc --noEmit && node scripts/build.mjs",
     "test": "node --test web/test/*.test.mjs",

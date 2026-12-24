@@ -1,0 +1,23 @@
+RoutePane | Windows x64 | 简体中文界面
+
+解压后用普通权限打开 RoutePane.exe。桌面窗口需要 Microsoft Edge WebView2 Runtime。
+先在“路由查询”中输入 127.0.0.1。查询 IP 只读取本机选路，域名查询会使用系统解析器。
+需要浏览器兼容模式时运行 RoutePane.exe -port 0。请将会话链接保密，使用控制台 Ctrl+C 停止服务。
+
+管理员写入为预览功能。真实提权、断网恢复和重启留存仍待隔离验证。
+请在可恢复的虚拟机内评估。更改可能立即中断远程连接，退出程序不会撤销。
+如需恢复，保留原管理员窗口，核对“撤销上一步”的对象和当前状态后再确认。
+备份位于管理员账户的 %LOCALAPPDATA%\RoutePane\Backups，仅记录原值和计划值。
+请勿公开真实网络配置、截图、会话链接、CSV 或备份。
+
+Extract this folder and open RoutePane.exe as a normal user. The desktop requires the
+Microsoft Edge WebView2 Runtime. The interface is in Simplified Chinese. Try 127.0.0.1
+in 路由查询 (route lookup). A local route does not guarantee connectivity.
+
+Administrator writes are in preview. Test in a recoverable VM. A change can interrupt
+your connection immediately and will remain in effect after the app closes. Keep the
+same administrator window open for single-step undo. Treat network exports, session
+links and pre-change backups as private. See LICENSE and THIRD_PARTY_NOTICES.md.
+
+WebView2 Runtime
+https://developer.microsoft.com/microsoft-edge/webview2/
