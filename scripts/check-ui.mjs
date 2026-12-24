@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
 import { checkTopology } from './check-topology.mjs'
 
-const host = spawn(resolve(process.env.ROUTEPILOT_EXE || 'bin/RoutePilot.exe'), ['-no-browser'], {
+const host = spawn(resolve(process.env.ROUTEPANE_EXE || 'bin/RoutePane.exe'), ['-no-browser'], {
   windowsHide: true,
 })
 const lines = createInterface({ input: host.stdout })
@@ -128,6 +128,8 @@ try {
   await page.goto(address)
   const live = await (await firstRead).json()
   assert(live.routes?.length > 0, live.error)
+  assert.equal(await page.title(), 'RoutePane · Windows 路由管理')
+  assert.equal(await page.locator('.brand').innerText(), 'RoutePane')
   assert.equal(new URL(page.url()).hash, '')
   const simple = live.routes.filter((r) => r.editable || r.destination.endsWith('/0'))
   console.log(
@@ -165,7 +167,9 @@ try {
   await page.locator('.applied button').click()
   const dl = page.waitForEvent('download')
   await btn('导出').click()
-  const csv = await readFile(await (await dl).path(), 'utf8')
+  const download = await dl
+  assert.match(download.suggestedFilename(), /^RoutePane-.*\.csv$/)
+  const csv = await readFile(await download.path(), 'utf8')
   assert.equal(csv.split('\r\n').length, live.routes.length + 1)
   await page.setViewportSize({ width: 1024, height: 768 })
   await fits()

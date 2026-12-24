@@ -125,7 +125,7 @@ function App() {
     const blob = new Blob([routesCSV(rows, data.adapters)], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = 'RoutePilot-' + new Date().toISOString().replace(/[:.]/g, '-') + '.csv'
+    a.download = 'RoutePane-' + new Date().toISOString().replace(/[:.]/g, '-') + '.csv'
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 3000)
   }
@@ -137,7 +137,7 @@ function App() {
         <div className="wrap bar-inner">
           <div className="brand">
             <img alt="" src="/assets/logo.svg" width={35} height={35} />
-            RoutePilot
+            RoutePane
           </div>
           <nav aria-label="主导航">
             {tabs.map(({ id, title, icon: Icon }) => (

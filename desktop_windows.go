@@ -10,7 +10,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"routemgr/internal/host"
+	"routepane/internal/host"
 )
 
 // Wails v3 intercepts http://wails.localhost inside the Windows WebView.
@@ -33,7 +33,7 @@ func (d *desktopHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			d.mu.Unlock()
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusServiceUnavailable)
-			w.Write([]byte(`{"error":"RoutePilot 正在退出。"}`))
+			w.Write([]byte(`{"error":"RoutePane 正在退出。"}`))
 			return
 		}
 		d.writes.Add(1)
@@ -55,16 +55,16 @@ func runDesktop(session host.Session, fragment string) error {
 	if err != nil {
 		return fmt.Errorf("无法确定 WebView2 数据目录。%w", err)
 	}
-	profile, title := "user", "RoutePilot · Windows 路由管理"
+	profile, title := "user", "RoutePane · Windows 路由管理"
 	if session.OpenAdmin == nil {
 		profile, title = "admin", title+"（管理员）"
 	}
 	session.Addr = desktopHost
 	handler := &desktopHandler{next: session.Handler()}
 	app := application.New(application.Options{
-		Name: "RoutePilot",
+		Name: "RoutePane",
 		Windows: application.WindowsOptions{
-			WebviewUserDataPath: filepath.Join(cache, "RoutePilot", "WebView2", profile),
+			WebviewUserDataPath: filepath.Join(cache, "RoutePane", "WebView2", profile),
 		},
 		Assets: application.AssetOptions{
 			// The UI needs only the existing allow-listed assets and session API.
@@ -81,7 +81,7 @@ func runDesktop(session host.Session, fragment string) error {
 		},
 	})
 	if version, _ := app.Env.Info().PlatformInfo["WebView2"].(string); version == "" {
-		return errors.New("未检测到 Microsoft Edge WebView2 运行时。请安装或修复 WebView2 后重试，或使用 RoutePilot.exe -port 0 在浏览器中打开。")
+		return errors.New("未检测到 Microsoft Edge WebView2 运行时。请安装或修复 WebView2 后重试，或使用 RoutePane.exe -port 0 在浏览器中打开。")
 	}
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: title, URL: "/" + fragment,

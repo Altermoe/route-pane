@@ -11,7 +11,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"routemgr/internal/routing"
+	"routepane/internal/routing"
 )
 
 const (

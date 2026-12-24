@@ -9,7 +9,7 @@ import (
 	"testing/fstest"
 	"testing/synctest"
 
-	"routemgr/internal/host"
+	"routepane/internal/host"
 )
 
 func TestSessionFragment(t *testing.T) {
@@ -36,7 +36,7 @@ func TestDesktopSession(t *testing.T) {
 	var launches int
 	session := host.Session{
 		Addr: desktopHost, Token: "private",
-		Assets: fstest.MapFS{"index.html": {Data: []byte("<title>RoutePilot</title>")}},
+		Assets: fstest.MapFS{"index.html": {Data: []byte("<title>RoutePane</title>")}},
 		OpenAdmin: func(draft string) error {
 			if draft != "new" {
 				t.Fatalf("unexpected elevated draft: %q", draft)

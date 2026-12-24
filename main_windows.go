@@ -19,10 +19,10 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"routemgr/internal/adapters"
-	"routemgr/internal/host"
-	"routemgr/internal/routing"
-	"routemgr/internal/winroute"
+	"routepane/internal/adapters"
+	"routepane/internal/host"
+	"routepane/internal/routing"
+	"routepane/internal/winroute"
 )
 
 //go:embed web/index.html web/assets
@@ -86,8 +86,8 @@ func main() {
 }
 
 func showStartupError(err error) {
-	title, _ := windows.UTF16PtrFromString("RoutePilot")
-	message, _ := windows.UTF16PtrFromString("无法启动 RoutePilot。\n\n" + err.Error())
+	title, _ := windows.UTF16PtrFromString("RoutePane")
+	message, _ := windows.UTF16PtrFromString("无法启动 RoutePane。\n\n" + err.Error())
 	windows.MessageBox(0, message, title, windows.MB_OK|windows.MB_ICONERROR)
 }
 
@@ -163,7 +163,7 @@ func runBrowser(session host.Session, fragment string, port int, noBrowser bool)
 	if session.OpenAdmin == nil {
 		access = "administrator"
 	}
-	fmt.Printf("RoutePilot | Windows Route Manager | %s\n\n%s\n\nKeep this private session URL to yourself. Press Ctrl+C to stop.\n", access, url)
+	fmt.Printf("RoutePane | Windows Route Manager | %s\n\n%s\n\nKeep this private session URL to yourself. Press Ctrl+C to stop.\n", access, url)
 	if !noBrowser {
 		p, err := windows.UTF16PtrFromString(url)
 		if err == nil {

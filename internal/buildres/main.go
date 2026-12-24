@@ -1,4 +1,4 @@
-// Command buildres generates the Windows resources linked into RoutePilot.
+// Command buildres generates the Windows resources linked into RoutePane.
 // Run go run ./internal/buildres from the project root before go build.
 package main
 

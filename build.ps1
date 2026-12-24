@@ -21,10 +21,10 @@ try {
     if ($LASTEXITCODE) { throw 'Windows resource generation failed' }
     go test -tags production ./...
     if ($LASTEXITCODE) { throw 'Tests failed' }
-    go build -tags production -trimpath -ldflags '-H windowsgui -s -w' -o bin/RoutePilot.exe .
+    go build -tags production -trimpath -ldflags '-H windowsgui -s -w' -o bin/RoutePane.exe .
     if ($LASTEXITCODE) { throw 'Build failed' }
-    Write-Host "Built $PSScriptRoot\bin\RoutePilot.exe"
-    if ($Run) { & .\bin\RoutePilot.exe }
+    Write-Host "Built $PSScriptRoot\bin\RoutePane.exe"
+    if ($Run) { & .\bin\RoutePane.exe }
 } finally {
     $env:GOROOT = $oldRoot
     $env:GOPATH = $oldPath

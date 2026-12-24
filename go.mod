@@ -1,4 +1,4 @@
-module routemgr
+module routepane
 
 go 1.26.0
 

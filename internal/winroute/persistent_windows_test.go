@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"routemgr/internal/routing"
+	"routepane/internal/routing"
 )
 
 func persistentFixture() routing.Route {

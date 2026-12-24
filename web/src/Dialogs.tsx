@@ -209,7 +209,7 @@ export function Dialogs({
             {data.elevated && (
               <p>
                 每次更改前都会在本机备份。可在本次管理员会话中撤销最近一次更改。 在文件资源管理器中打开{' '}
-                <code className="backup-folder">%LOCALAPPDATA%\RoutePilot\Backups</code> 可以查看备份记录。
+                <code className="backup-folder">%LOCALAPPDATA%\RoutePane\Backups</code> 可以查看备份记录。
               </p>
             )}
             <footer>

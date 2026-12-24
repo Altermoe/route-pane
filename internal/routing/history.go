@@ -67,7 +67,7 @@ func NewWithBackups(table Table, interfaces Interfaces) *Service {
 		if err != nil {
 			return err
 		}
-		return saveBackup(filepath.Join(dir, "RoutePilot", "Backups"), c)
+		return saveBackup(filepath.Join(dir, "RoutePane", "Backups"), c)
 	}
 	return s
 }

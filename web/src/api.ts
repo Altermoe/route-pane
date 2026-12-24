@@ -1,6 +1,6 @@
 import type { Draft } from './model'
 
-const key = 'routepilot-session'
+const key = 'routepane-session'
 const desktop = window.location.hostname === 'wails.localhost'
 const [fragment, add] = window.location.hash.slice(1).split('.')
 if (fragment) {
@@ -31,8 +31,8 @@ export async function api<T>(path: string, method = 'GET', input?: unknown): Pro
   if (!token)
     throw Error(
       desktop
-        ? '会话已失效，请重新启动 RoutePilot。'
-        : '缺少访问凭据，请从 RoutePilot 服务窗口重新打开完整链接。',
+        ? '会话已失效，请重新启动 RoutePane。'
+        : '缺少访问凭据，请从 RoutePane 服务窗口重新打开完整链接。',
     )
   let response: Response
   try {
@@ -49,12 +49,12 @@ export async function api<T>(path: string, method = 'GET', input?: unknown): Pro
     if (path === 'admin') throw Error('未收到系统响应，请检查是否已打开管理员窗口。')
     throw Error(
       method === 'GET' || path === 'lookup'
-        ? '无法连接本机服务，请确认 RoutePilot.exe 正在运行。'
+        ? '无法连接本机服务，请确认 RoutePane.exe 正在运行。'
         : '未能确认写入结果，请恢复连接并刷新路由表后再操作。',
     )
   }
   if (response.status === 204) return undefined as T
-  if (desktop && response.status === 401) throw Error('会话已失效，请重新启动 RoutePilot。')
+  if (desktop && response.status === 401) throw Error('会话已失效，请重新启动 RoutePane。')
   const result = await response.json()
   if (!response.ok) throw Error(result.error || '请求失败，请刷新后重试。')
   return result

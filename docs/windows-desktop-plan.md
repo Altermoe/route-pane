@@ -1,4 +1,4 @@
-# RoutePilot Windows 桌面计划
+# RoutePane Windows 桌面计划
 
 **决策**　仅面向 Windows，采用 Wails v3 和 WebView2。保留 Go 路由服务、React / TypeScript 页面、SVG 拓扑和 esbuild。以提交 `68e9bd9` 的行为为回归基线。
 
@@ -6,7 +6,7 @@
 
 ## 阶段 A · Native 基础改造
 
-用户双击 `RoutePilot.exe` 后直接看到“我的上网路径”。窗口可以移动、缩放、最小化和关闭。普通启动不显示控制台、不打开默认浏览器。关闭窗口时结束该窗口的会话，等待进行中的路由更改完成，保留已提交的系统配置。
+用户双击 `RoutePane.exe` 后直接看到“我的上网路径”。窗口可以移动、缩放、最小化和关闭。普通启动不显示控制台、不打开默认浏览器。关闭窗口时结束该窗口的会话，等待进行中的路由更改完成，保留已提交的系统配置。
 
 1. Windows 入口负责 Wails 窗口、内嵌资源、启动错误和退出清理。首版使用机器上的 WebView2 Runtime，缺失时给出可操作的中文提示。运行 EXE 无需安装 Go、Node 或 Wails CLI。源码构建需要 Go 和 Node.js。
 2. 桌面和浏览器共用同一套前端及 Go 业务逻辑。[桌面入口](../desktop_windows.go) 通过 Wails 资源中间件在进程内处理 `http://wails.localhost` 请求，复用 [现有接口](../internal/host/handler.go) 的来源、令牌和参数校验。桌面进程不启动 HTTP 监听。[浏览器兼容入口](../main_windows.go) 保留 `-port`、`-no-browser`、私有链接及标准输出。

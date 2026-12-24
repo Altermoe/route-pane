@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"routemgr/internal/routing"
+	"routepane/internal/routing"
 )
 
 var _ routing.PersistentTable = Table{}

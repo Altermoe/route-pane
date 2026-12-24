@@ -1,6 +1,8 @@
-# RoutePilot · Windows 路由管理
+# RoutePane · Windows 路由管理
 
-双击 [RoutePilot.exe](bin/RoutePilot.exe)，在独立 Windows 窗口里查看 **我的上网路径**。这里能看出电脑从哪张网卡上网、哪些地址走 VPN，也能查询某个网站或 IP 会走哪条路。默认启动不显示控制台、不打开外部浏览器，也不需要监听本机端口。
+双击 `RoutePane.exe`，在独立 Windows 窗口里查看 **我的上网路径**。这里能看出电脑从哪张网卡上网、哪些地址走 VPN，也能查询某个网站或 IP 会走哪条路。默认启动不显示控制台、不打开外部浏览器，也不需要监听本机端口。
+
+如果你下载的是源码，请先按[构建和验证](#构建和验证)中的步骤生成 `bin\RoutePane.exe`。
 
 桌面版使用 Wails v3 和系统的 **Microsoft Edge WebView2 Runtime**。运行 EXE 无需安装 Go、Node.js 或 Wails CLI。若系统缺少 WebView2，可安装[微软运行时](https://developer.microsoft.com/microsoft-edge/webview2/)或使用下方的浏览器兼容模式。当前发布目标为 Windows x64。
 
@@ -43,9 +45,9 @@
 
 ## 重启后保留、备份与撤销
 
-- **重启电脑后保留** 默认关闭。关闭时只添加活动路由，重启或网络重新连接后可能消失。开启时同时配置 Windows 持久路由。退出 RoutePilot 不会自动撤销网络更改。
+- **重启电脑后保留** 默认关闭。关闭时只添加活动路由，重启或网络重新连接后可能消失。开启时同时配置 Windows 持久路由。退出 RoutePane 不会自动撤销网络更改。
 - 手动路由详情会读取持久配置。修改优先级或删除时，如果存在同一条持久路由，会同步处理。程序使用 Windows 自带的 PowerShell、NetTCPIP 模块和 netsh，在写入前核对配置，无法确定时停止写入。
-- **操作前自动备份**。管理员服务会将本次涉及的单条路由、网卡标识、活动与持久优先级的原值和计划值保存到 `%LOCALAPPDATA%\RoutePilot\Backups` 中的 JSON 文件。备份失败会阻止写入。文件保存在管理员账户下，可能包含内网地址，请妥善保管。记录在操作前生成，不能据此断定写入成功。
+- **操作前自动备份**。管理员服务会将本次涉及的单条路由、网卡标识、活动与持久优先级的原值和计划值保存到 `%LOCALAPPDATA%\RoutePane\Backups` 中的 JSON 文件。备份失败会阻止写入。文件保存在管理员账户下，可能包含内网地址，请妥善保管。记录在操作前生成，不能据此断定写入成功。
 - **撤销上一步** 可恢复当前管理员会话最近一次成功更改，刷新后仍可用。撤销会再次检查网卡和两份配置。网卡已断开、路由被其他程序更改或存在冲突时，程序会拒绝覆盖。退出管理员会话后，备份文件仍在，不能通过界面重放历史文件。
 - **更改默认出口可能中断上网或远程会话。** 建议保留本机管理员窗口，先用临时规则验证。若网络异常，在本机点击 **撤销上一步** 并确认。程序不会根据连通性自行回退。
 
@@ -63,10 +65,10 @@
 
 ```powershell
 # 随机端口，打开默认浏览器
-.\bin\RoutePilot.exe -port 0
+.\bin\RoutePane.exe -port 0
 
 # 指定端口，只输出会话链接
-.\bin\RoutePilot.exe -port 8790 -no-browser
+.\bin\RoutePane.exe -port 8790 -no-browser
 ```
 
 ## 构建和验证
@@ -75,7 +77,7 @@
 
 ```powershell
 .\build.ps1
-.\bin\RoutePilot.exe
+.\bin\RoutePane.exe
 ```
 
 构建脚本会安装前端依赖、检查 TypeScript、打包页面、从现有 SVG 生成 Windows 图标及应用清单、运行前端与 Go 测试，最后按 `production` 和 Windows GUI 子系统构建单个 EXE。依赖已安装时可运行 `.\build.ps1 -SkipInstall -Run`。更改界面后需要重新构建 EXE。重新构建前请关闭正在运行的旧版本。

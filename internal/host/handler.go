@@ -12,7 +12,7 @@ import (
 	"net/netip"
 	"strings"
 
-	"routemgr/internal/routing"
+	"routepane/internal/routing"
 )
 
 type Session struct {
@@ -99,7 +99,7 @@ func (s Session) Handler() http.Handler {
 				add = base64.RawURLEncoding.EncodeToString(raw)
 			}
 			if err := s.OpenAdmin(add); err != nil {
-				fail(w, 409, "管理员启动已取消或被系统拒绝。可以右键单击 RoutePilot.exe，选择“以管理员身份运行”。")
+				fail(w, 409, "管理员启动已取消或被系统拒绝。可以右键单击 RoutePane.exe，选择“以管理员身份运行”。")
 				return
 			}
 			respond(w, nil, nil)
@@ -137,7 +137,7 @@ func (s Session) Handler() http.Handler {
 				return
 			}
 			if token == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
-				fail(w, 401, "会话无效，请从 RoutePilot 服务窗口重新打开完整链接。")
+				fail(w, 401, "会话无效，请从 RoutePane 服务窗口重新打开完整链接。")
 				return
 			}
 		}
