@@ -27,7 +27,7 @@ type desktopHandler struct {
 }
 
 func (d *desktopHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path == "/api/routes" || r.URL.Path == "/api/undo" || r.URL.Path == "/api/admin" {
+	if r.URL.Path == "/api/routes" || r.URL.Path == "/api/undo" {
 		d.mu.Lock()
 		if d.closing {
 			d.mu.Unlock()
@@ -56,7 +56,7 @@ func runDesktop(session host.Session, fragment string) error {
 		return fmt.Errorf("无法确定 WebView2 数据目录。%w", err)
 	}
 	profile, title := "user", "RoutePane · Windows 路由管理"
-	if session.OpenAdmin == nil {
+	if session.Elevated {
 		profile, title = "admin", title+"（管理员）"
 	}
 	session.Addr = desktopHost

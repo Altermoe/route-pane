@@ -15,35 +15,24 @@ import (
 func TestSessionFragment(t *testing.T) {
 	seed := base64.RawURLEncoding.EncodeToString([]byte(`{"interfaceIndex":4,"v6":false}`))
 	for _, tc := range []struct {
-		elevated    bool
 		draft, want string
 	}{
-		{false, seed, "#token"},
-		{false, "new", "#token"},
-		{true, "", "#token"},
-		{true, "new", "#token.new"},
-		{true, seed, "#token." + seed},
-		{true, "foo.bar", "#token"},
-		{true, "-port 42", "#token"},
+		{"", "#token"},
+		{"new", "#token.new"},
+		{seed, "#token." + seed},
+		{"foo.bar", "#token"},
+		{"-port 42", "#token"},
 	} {
-		if got := sessionFragment("token", tc.draft, tc.elevated); got != tc.want {
-			t.Errorf("admin=%v draft=%q got %q, want %q", tc.elevated, tc.draft, got, tc.want)
+		if got := sessionFragment("token", tc.draft); got != tc.want {
+			t.Errorf("draft=%q got %q, want %q", tc.draft, got, tc.want)
 		}
 	}
 }
 
 func TestDesktopSession(t *testing.T) {
-	var launches int
 	session := host.Session{
 		Addr: desktopHost, Token: "private",
 		Assets: fstest.MapFS{"index.html": {Data: []byte("<title>RoutePane</title>")}},
-		OpenAdmin: func(draft string) error {
-			if draft != "new" {
-				t.Fatalf("unexpected elevated draft: %q", draft)
-			}
-			launches++
-			return nil
-		},
 	}
 	h := &desktopHandler{next: session.Handler()}
 	const origin = "http://" + desktopHost
@@ -53,9 +42,10 @@ func TestDesktopSession(t *testing.T) {
 	}{
 		{"GET", "/", "", "", 200},
 		{"GET", "/wails/runtime", "", "", 404},
-		{"POST", "/api/admin", "http://localhost", "private", 403},
-		{"POST", "/api/admin", origin, "other", 401},
-		{"POST", "/api/admin", origin, "private", 204},
+		{"POST", "/api/routes", "http://localhost", "private", 403},
+		{"POST", "/api/undo", origin, "other", 401},
+		{"POST", "/api/admin", origin, "private", 404},
+		{"POST", "/api/routes", origin, "private", 400},
 	} {
 		req := httptest.NewRequest(tc.method, origin+tc.path, strings.NewReader(`{"confirm":true,"add":true}`))
 		req.Header.Set("Origin", tc.origin)
@@ -66,9 +56,6 @@ func TestDesktopSession(t *testing.T) {
 		if w.Code != tc.want || w.Header().Get("Content-Security-Policy") == "" {
 			t.Errorf("%s %s got %d, want %d with CSP", tc.method, tc.path, w.Code, tc.want)
 		}
-	}
-	if launches != 1 {
-		t.Fatalf("got %d admin launches, want one", launches)
 	}
 }
 
@@ -90,7 +77,7 @@ func TestShutdownWaitsForWriteAndRejectsLateChanges(t *testing.T) {
 			t.Fatal("shutdown interrupted a write")
 		default:
 		}
-		for _, path := range []string{"/api/routes", "/api/undo", "/api/admin"} {
+		for _, path := range []string{"/api/routes", "/api/undo"} {
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, httptest.NewRequest("POST", path, nil))
 			if w.Code != 503 {

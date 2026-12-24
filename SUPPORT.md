@@ -2,7 +2,7 @@
 
 Read the [Chinese guide](README.zh-CN.md) or [troubleshooting notes](docs/troubleshooting.md) first. For an unexpected result, choose **Bug report** in Issues. For a new use case, choose **Feature request**. **Question** is for setup and usage. English and Chinese are welcome. Report suspected vulnerabilities [privately](SECURITY.md).
 
-如果电脑无法联网，请优先使用本机控制台。保留当前管理员窗口，先核对上一次操作和当前路由，避免反复提交。请参阅[恢复步骤](docs/troubleshooting.md)。社区无法代替你的网络管理员确认真实的公司网段、网关或 VPN 策略。
+如果电脑无法联网，请优先使用本机控制台。保留执行更改的窗口，先核对上一次操作和当前路由，避免反复提交。请参阅[恢复步骤](docs/troubleshooting.md)。社区无法代替你的网络管理员确认真实的公司网段、网关或 VPN 策略。
 
 ## Share a minimal example
 

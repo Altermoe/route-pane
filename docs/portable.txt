@@ -6,7 +6,8 @@ RoutePane | Windows x64 | 简体中文界面
 
 管理员写入为预览功能。真实提权、断网恢复和重启留存仍待隔离验证。
 请在可恢复的虚拟机内评估。更改可能立即中断远程连接，退出程序不会撤销。
-如需恢复，保留原管理员窗口，核对“撤销上一步”的对象和当前状态后再确认。
+在原窗口填写和预览无需授权。点击带盾牌的确认按钮后，Windows 会为本次更改请求授权。
+如需恢复，保留原窗口，核对“撤销上一步”的对象和当前状态，再单独授权撤销。
 备份位于管理员账户的 %LOCALAPPDATA%\RoutePane\Backups，仅记录原值和计划值。
 请勿公开真实网络配置、截图、会话链接、CSV 或备份。
 
@@ -16,7 +17,8 @@ in 路由查询 (route lookup). A local route does not guarantee connectivity.
 
 Administrator writes are in preview. Test in a recoverable VM. A change can interrupt
 your connection immediately and will remain in effect after the app closes. Keep the
-same administrator window open for single-step undo. Treat network exports, session
+original window open for single-step undo. Each final shield button requests access
+for one change. Cancelling preserves the form. Treat network exports, session
 links and pre-change backups as private. See LICENSE and THIRD_PARTY_NOTICES.md.
 
 WebView2 Runtime

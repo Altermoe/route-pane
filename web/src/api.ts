@@ -27,6 +27,13 @@ export function initialDraft(): Draft | null | undefined {
   return null
 }
 
+export class ElevationCancelled extends Error {}
+export class ResultUnknown extends Error {
+  constructor(detail = '未能确认写入结果，请先刷新路由表并核对备份，避免重复提交。') {
+    super(detail)
+  }
+}
+
 export async function api<T>(path: string, method = 'GET', input?: unknown): Promise<T> {
   if (!token)
     throw Error(
@@ -34,7 +41,9 @@ export async function api<T>(path: string, method = 'GET', input?: unknown): Pro
         ? '会话已失效，请重新启动 RoutePane。'
         : '缺少访问凭据，请从 RoutePane 服务窗口重新打开完整链接。',
     )
+  const reading = method === 'GET' || path === 'lookup'
   let response: Response
+  let result
   try {
     response = await fetch('/api/' + path, {
       method,
@@ -43,19 +52,24 @@ export async function api<T>(path: string, method = 'GET', input?: unknown): Pro
         ...(input !== undefined && { 'Content-Type': 'application/json' }),
       },
       body: JSON.stringify(input),
-      signal: AbortSignal.timeout(method === 'GET' || path === 'lookup' ? 12000 : 110000),
+      // Leave time to review the Windows prompt or enter administrator credentials.
+      signal: AbortSignal.timeout(reading ? 12000 : 5 * 60 * 1000),
     })
+    if (response.status === 204) return undefined as T
+    result = await response.json()
   } catch {
-    if (path === 'admin') throw Error('未收到系统响应，请检查是否已打开管理员窗口。')
-    throw Error(
-      method === 'GET' || path === 'lookup'
-        ? '无法连接本机服务，请确认 RoutePane.exe 正在运行。'
-        : '未能确认写入结果，请恢复连接并刷新路由表后再操作。',
-    )
+    if (!reading) throw new ResultUnknown()
+    throw Error('无法连接本机服务，请确认 RoutePane.exe 正在运行。')
   }
-  if (response.status === 204) return undefined as T
   if (desktop && response.status === 401) throw Error('会话已失效，请重新启动 RoutePane。')
-  const result = await response.json()
+  // Only 204 confirms a write. A missing or malformed receipt is unsafe to retry.
+  if (!reading) {
+    if (response.ok || typeof result?.error !== 'string' || !result.error) throw new ResultUnknown()
+    if (response.status === 502 || result.code === 'result_unknown') throw new ResultUnknown(result.error)
+  }
+  if (response.status === 409 && result.code === 'elevation_cancelled') {
+    throw new ElevationCancelled(result.error || '已取消 Windows 授权，未更改路由。')
+  }
   if (!response.ok) throw Error(result.error || '请求失败，请刷新后重试。')
   return result
 }

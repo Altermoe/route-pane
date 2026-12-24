@@ -3,14 +3,14 @@ package host
 
 import (
 	"crypto/subtle"
-	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"mime"
 	"net/http"
-	"net/netip"
 	"strings"
+	"sync/atomic"
 
 	"routepane/internal/routing"
 )
@@ -19,32 +19,7 @@ type Session struct {
 	Addr, Token string
 	Assets      fs.FS
 	Service     *routing.Service
-	OpenAdmin   func(add string) error
-}
-
-type Draft struct {
-	InterfaceIndex uint32 `json:"interfaceIndex"`
-	NextHop        string `json:"nextHop"`
-	V6             bool   `json:"v6"`
-	Destination    string `json:"destination,omitempty"`
-}
-
-// Only a typed, encoded UI hint crosses the UAC boundary. It never authorizes
-// a write and contains no session token, executable path, or arbitrary flag.
-func (d *Draft) valid() bool {
-	if d.NextHop != "" {
-		ip, err := netip.ParseAddr(d.NextHop)
-		if err != nil || ip.Zone() != "" || ip.Is6() != d.V6 {
-			return false
-		}
-	}
-	if d.Destination != "" {
-		p, err := netip.ParsePrefix(d.Destination)
-		if err != nil || p.Addr().Is6() != d.V6 || p != p.Masked() {
-			return false
-		}
-	}
-	return true
+	Elevated    bool
 }
 
 func (s Session) Handler() http.Handler {
@@ -68,43 +43,11 @@ func (s Session) Handler() http.Handler {
 		result, err := svc.LookupContext(r.Context(), input.Address)
 		respond(w, result, err)
 	})
-	mux.HandleFunc("POST /api/routes", mutation(svc.Create))
-	mux.HandleFunc("PATCH /api/routes", mutation(svc.Update))
-	mux.HandleFunc("DELETE /api/routes", mutation(svc.Delete))
-	mux.HandleFunc("POST /api/undo", mutation(svc.Undo))
-	if s.OpenAdmin != nil {
-		mux.HandleFunc("POST /api/admin", func(w http.ResponseWriter, r *http.Request) {
-			var input struct {
-				Confirm bool   `json:"confirm"`
-				Add     bool   `json:"add"`
-				Seed    *Draft `json:"seed"`
-			}
-			if !decode(w, r, &input) {
-				return
-			}
-			if !input.Confirm {
-				fail(w, 400, "请确认打开管理员窗口")
-				return
-			}
-			var add string
-			if input.Add {
-				add = "new"
-			}
-			if input.Seed != nil {
-				if !input.Add || !input.Seed.valid() {
-					fail(w, 400, "无效的预填路径。")
-					return
-				}
-				raw, _ := json.Marshal(input.Seed)
-				add = base64.RawURLEncoding.EncodeToString(raw)
-			}
-			if err := s.OpenAdmin(add); err != nil {
-				fail(w, 409, "管理员启动已取消或被系统拒绝。可以右键单击 RoutePane.exe，选择“以管理员身份运行”。")
-				return
-			}
-			respond(w, nil, nil)
-		})
-	}
+	var writing atomic.Bool
+	mux.HandleFunc("POST /api/routes", mutation(&writing, svc.Create))
+	mux.HandleFunc("PATCH /api/routes", mutation(&writing, svc.Update))
+	mux.HandleFunc("DELETE /api/routes", mutation(&writing, svc.Delete))
+	mux.HandleFunc("POST /api/undo", mutation(&writing, svc.Undo))
 
 	// Keep the served file set explicit. Never expose directory listings.
 	for path, name := range map[string]string{
@@ -145,12 +88,19 @@ func (s Session) Handler() http.Handler {
 	})
 }
 
-func mutation[T any](fn func(T) error) http.HandlerFunc {
+func mutation[T any](writing *atomic.Bool, fn func(T) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var input T
-		if decode(w, r, &input) {
-			respond(w, nil, fn(input))
+		if !decode(w, r, &input) {
+			return
 		}
+		// Concurrent clicks or tabs must not queue another UAC prompt.
+		if !writing.CompareAndSwap(false, true) {
+			fail(w, 409, "正在处理上一次更改，请等待完成后再操作。")
+			return
+		}
+		defer writing.Store(false)
+		respond(w, nil, fn(input))
 	}
 }
 
@@ -170,7 +120,17 @@ func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 
 func respond(w http.ResponseWriter, v any, err error) {
 	if err != nil {
-		fail(w, routing.StatusCode(err), err.Error())
+		status := routing.StatusCode(err)
+		detail := map[string]string{"error": err.Error()}
+		switch {
+		case errors.Is(err, routing.ErrElevationCancelled):
+			detail["code"] = "elevation_cancelled"
+		case status == http.StatusBadGateway:
+			detail["code"] = "result_unknown"
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(status)
+		json.NewEncoder(w).Encode(detail)
 	} else if v == nil {
 		w.WriteHeader(http.StatusNoContent)
 	} else {

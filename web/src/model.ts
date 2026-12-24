@@ -50,8 +50,9 @@ export interface Draft {
 export type ModalState =
   | { kind: Mode; route: Route }
   | { kind: 'add'; seed?: Draft }
-  | { kind: 'access'; add?: boolean; seed?: Draft }
-  | { kind: 'settings' | 'undo' }
+  | { kind: 'undo'; undo: NonNullable<Snapshot['undo']> }
+  | { kind: 'verify'; message: string }
+  | { kind: 'access' | 'settings' }
 export type Family = '全部' | 'IPv4' | 'IPv6'
 export type SortKey = 'destination' | 'nextHop' | 'interface' | 'cost' | 'protocol'
 export type Order = { key: SortKey; asc: boolean }

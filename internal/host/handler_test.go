@@ -1,7 +1,6 @@
 package host
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -71,54 +70,59 @@ func testHandler(sys *fakeSystem) http.Handler {
 	return Session{Addr: testAddr, Token: testToken, Assets: assets, Service: routing.New(sys, sys)}.Handler()
 }
 
-func TestRequestAdmin(t *testing.T) {
+func TestSessionElevation(t *testing.T) {
 	sys := &fakeSystem{}
 	calls := 0
-	h := Session{Addr: testAddr, Token: testToken, Service: routing.New(sys, sys), OpenAdmin: func(add string) error {
+	svc := routing.NewWithElevation(sys, sys, func(request []byte) ([]byte, error) {
 		calls++
-		if calls > 1 {
-			return fmt.Errorf("declined")
-		}
-		return nil
-	}}.Handler()
-	for _, tt := range []struct {
-		body   string
-		status int
-	}{
-		{`{}`, 400}, {`{"confirm":true,"path":"other"}`, 400}, {`{"confirm":true}`, 204}, {`{"confirm":true}`, 409},
-	} {
-		checkResponse(t, h, apiRequest("POST", "/api/admin", tt.body), tt.status)
+		return nil, routing.ErrElevationCancelled
+	})
+	h := Session{Addr: testAddr, Token: testToken, Service: svc}.Handler()
+	checkResponse(t, h, apiRequest("GET", "/api/snapshot", ""), 200)
+	checkResponse(t, h, apiRequest("POST", "/api/routes", "{}"), 400)
+	checkResponse(t, h, apiRequest("POST", "/api/undo", `{"id":"stale"}`), 409)
+	checkResponse(t, h, apiRequest("POST", "/api/undo", `{"id":"stale","before":{}}`), 400)
+	untrusted := apiRequest("POST", "/api/routes", createBody)
+	untrusted.Header.Del("Authorization")
+	checkResponse(t, h, untrusted, 401)
+	if calls != 0 {
+		t.Fatal("read or invalid request prompted for elevation")
 	}
-	if calls != 2 {
-		t.Fatal("unexpected consent requests", calls)
+	for i := 1; i <= 2; i++ {
+		rec := checkResponse(t, h, apiRequest("POST", "/api/routes", createBody), 409)
+		var result struct{ Code string }
+		if json.Unmarshal(rec.Body.Bytes(), &result) != nil || result.Code != "elevation_cancelled" ||
+			calls != i || sys.writes != 0 {
+			t.Fatalf("expected cancellation on attempt %d, got %s", i, rec.Body)
+		}
 	}
 }
 
-func TestContinueInAdminWizard(t *testing.T) {
+func TestConcurrentRequestCannotQueueElevation(t *testing.T) {
 	sys := &fakeSystem{}
-	var launches []string
-	h := Session{Addr: testAddr, Token: testToken, Service: routing.New(sys, sys), OpenAdmin: func(add string) error {
-		launches = append(launches, add)
-		return nil
-	}}.Handler()
-	for _, body := range []string{
-		`{"confirm":true,"seed":{}}`,
-		`{"confirm":true,"add":true,"seed":{"nextHop":"--port=321"}}`,
-		`{"confirm":true,"add":true,"seed":{"destination":"192.0.2.2/24"}}`,
-		`{"confirm":true,"add":true,"seed":{"v6":true,"nextHop":"192.0.2.1"}}`,
-		`{"confirm":true,"add":true,"seed":{"metric":1}}`,
-	} {
-		checkResponse(t, h, apiRequest("POST", "/api/admin", body), 400)
-	}
-	checkResponse(t, h, apiRequest("POST", "/api/admin", `{"confirm":true,"add":true}`), 204)
-	checkResponse(t, h, apiRequest("POST", "/api/admin", `{"confirm":true,"add":true,"seed":{"interfaceIndex":4,"nextHop":"192.0.2.1","destination":"198.51.100.0/24"}}`), 204)
-	if len(launches) != 2 || launches[0] != "new" || sys.writes != 0 {
-		t.Fatalf("unexpected admin action: %v", launches)
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(launches[1])
-	var seed Draft
-	if err != nil || json.Unmarshal(raw, &seed) != nil || seed.InterfaceIndex != 4 || seed.NextHop != "192.0.2.1" || seed.Destination != "198.51.100.0/24" {
-		t.Fatalf("invalid draft: %s, %v", raw, err)
+	var h http.Handler
+	svc := routing.NewWithElevation(sys, sys, func(request []byte) ([]byte, error) {
+		// Simulate a second tab submitting while the first prompt is open.
+		rec := checkResponse(t, h, apiRequest("POST", "/api/undo", `{"id":"other"}`), 409)
+		if !strings.Contains(rec.Body.String(), "正在处理") {
+			t.Fatalf("unexpected response to overlapping request: %s", rec.Body)
+		}
+		return nil, routing.ErrElevationCancelled
+	})
+	h = Session{Addr: testAddr, Token: testToken, Service: svc}.Handler()
+	checkResponse(t, h, apiRequest("POST", "/api/routes", createBody), 409)
+}
+
+func TestLostReceiptRequiresVerification(t *testing.T) {
+	sys := &fakeSystem{}
+	svc := routing.NewWithElevation(sys, sys, func([]byte) ([]byte, error) {
+		return nil, routing.ErrResultUnknown
+	})
+	h := Session{Addr: testAddr, Token: testToken, Service: svc}.Handler()
+	rec := checkResponse(t, h, apiRequest("POST", "/api/routes", createBody), 502)
+	var result struct{ Code string }
+	if json.Unmarshal(rec.Body.Bytes(), &result) != nil || result.Code != "result_unknown" {
+		t.Fatalf("expected verification prompt, got %s", rec.Body)
 	}
 }
 

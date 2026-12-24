@@ -92,7 +92,7 @@ try {
     const p = new URL(req.request().url()).pathname
     if (p === '/api/lookup')
       return req.fulfill({ json: { source: '10.8.0.12', route: routes[2], address: '10.20.0.9' } })
-    if (p === '/api/snapshot') return req.fulfill({ json: { adapters, routes, elevated: true } })
+    if (p === '/api/snapshot') return req.fulfill({ json: { adapters, routes, elevated: false } })
     if (p === '/api/retention') return req.fulfill({ json: { metric: null } })
     if (p === '/') return req.fulfill({ path: resolve('web/index.html') })
     if (p.startsWith('/assets/')) return req.fulfill({ path: resolve('web' + p) })
@@ -112,6 +112,10 @@ try {
   await page.getByLabel('要去哪个 IP 或网段').fill('10.30.0.0/16')
   await shot('add')
   await page.screenshot({ path: 'docs/add.png' })
+  await click('下一步')
+  await page.getByRole('button', { name: '授权并添加' }).waitFor()
+  await shot('add-confirm')
+  await page.getByRole('dialog').screenshot({ path: 'docs/add-confirm.png' })
   await page.keyboard.press('Escape')
   await click('路由表')
   await page.locator('.destination').first().waitFor()
@@ -135,6 +139,10 @@ try {
   await shot('graph-mobile')
   await page.locator('.heading .primary').click()
   await shot('add-mobile')
+  await page.getByLabel('要去哪个 IP 或网段').fill('10.30.0.0/16')
+  await click('下一步')
+  await page.getByRole('button', { name: '授权并添加' }).waitFor()
+  await shot('add-confirm-mobile')
 } finally {
   await browser.close()
 }

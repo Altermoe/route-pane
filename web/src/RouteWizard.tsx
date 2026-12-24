@@ -6,11 +6,11 @@ import {
   ChevronDown,
   Globe2,
   Info,
-  LoaderCircle,
   Monitor,
   Route as RouteIcon,
-  ShieldCheck,
+  Shield,
 } from 'lucide-react'
+import { ChangeFooter } from './ChangeFooter'
 import type { Adapter, Draft, Route, Snapshot } from './model'
 import { adapterLabel, cost, getAdapter, indexOf, isV6 } from './model'
 import { Alert, Select } from './Shared'
@@ -43,16 +43,19 @@ export function MetricField({
   value,
   change,
   persistent = false,
+  disabled = false,
 }: {
   value: string
   change: (s: string) => void
   persistent?: boolean
+  disabled?: boolean
 }) {
   return (
     <label className="field metric-field">
       <span>优先级（数字越小越先走）</span>
       <input
         required
+        disabled={disabled}
         type="number"
         min={0}
         max={persistent ? 65535 : 2147483647}
@@ -109,23 +112,22 @@ export function RouteSummary({
   )
 }
 
-export function BackupNote({ isDefault, existing = false }: { isDefault: boolean; existing?: boolean }) {
+export function ChangeWarning({
+  isDefault,
+  warnPersistent = false,
+}: {
+  isDefault: boolean
+  warnPersistent?: boolean
+}) {
+  if (!isDefault && !warnPersistent) return null
   return (
-    <>
-      {(existing || isDefault) && (
-        <p className={'hint' + (isDefault ? ' caution' : '')}>
-          <Info size={16} />
-          <span>
-            {isDefault && '更改默认出口可能导致电脑断网，请先核对网卡和网关。'}
-            {existing && '如果这条路由设置了重启后保留，保存的配置也会同步更改。'}
-          </span>
-        </p>
-      )}
-      <div className="backup-note">
-        <ShieldCheck size={16} />
-        操作前自动备份。可在当前管理员窗口撤销最近一次更改。
-      </div>
-    </>
+    <p className={'hint' + (isDefault ? ' caution' : '')}>
+      <Info size={16} />
+      <span>
+        {isDefault && '更改默认出口可能导致电脑断网，请先核对网卡和网关。'}
+        {warnPersistent && '如果这条路由设置了重启后保留，保存的配置也会同步更改。'}
+      </span>
+    </p>
   )
 }
 
@@ -195,7 +197,7 @@ export function RouteWizard({ data, seed, review, busy, edit, setReview, save, c
   }
   function submit(e: FormEvent) {
     e.preventDefault()
-    if (!data.elevated || busy || existing) return
+    if (busy || existing) return
     if (!prefix) return setValidation('请填写完整的 IP 地址或网段，例如 10.20.0.8 或 10.20.0.0/16。')
     if (scene === 'host' && !prefix.endsWith(v6 ? '/128' : '/32'))
       return setValidation('这里只能指定单个 IP。要添加整个网段，请选择“访问公司内网”。')
@@ -261,7 +263,14 @@ export function RouteWizard({ data, seed, review, busy, edit, setReview, save, c
         <>
           <RouteSummary {...body} destination={prefix!} nextHop={direct ? '' : body.nextHop} nic={nic} />
           {preview}
-          <BackupNote isDefault={isDefault} />
+          <ChangeWarning isDefault={isDefault} />
+          <ChangeFooter
+            action="add"
+            elevated={data.elevated}
+            busy={busy}
+            disabled={!!existing}
+            back={() => setReview(false)}
+          />
         </>
       ) : (
         <>
@@ -376,28 +385,28 @@ export function RouteWizard({ data, seed, review, busy, edit, setReview, save, c
           )}
           {preview}
           {validation && <Alert>{validation}</Alert>}
+          <footer>
+            {!data.elevated && (
+              <span className="preview-permission">
+                <Shield size={15} aria-hidden="true" />
+                填写和预览无需授权
+              </span>
+            )}
+            <button className="btn" type="button" onClick={close}>
+              取消
+            </button>
+            {existing?.editable ? (
+              <button type="button" className="btn primary" onClick={() => edit(existing)}>
+                修改优先级
+              </button>
+            ) : (
+              <button type="submit" className="btn primary" disabled={!!existing}>
+                下一步
+              </button>
+            )}
+          </footer>
         </>
       )}
-      <footer>
-        <button
-          className="btn"
-          type="button"
-          disabled={busy}
-          onClick={() => (review ? setReview(false) : close())}
-        >
-          {review ? '返回修改' : '取消'}
-        </button>
-        {existing?.editable ? (
-          <button type="button" className="btn primary" onClick={() => edit(existing)}>
-            修改优先级
-          </button>
-        ) : (
-          <button type="submit" className="btn primary" disabled={busy || !!existing || !data.elevated}>
-            {busy && <LoaderCircle className="spin" size={17} />}
-            {review ? '确认添加' : '下一步'}
-          </button>
-        )}
-      </footer>
     </form>
   )
 }

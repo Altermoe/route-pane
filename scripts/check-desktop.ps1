@@ -48,6 +48,16 @@ function Test-RoutePaneLookup($Root) {
     Write-Host 'WebView2 loopback route lookup passed.'
 }
 
+function Test-RoutePaneDraft($Root) {
+    # Stop on the first screen. This exercise never submits a route request.
+    $invoke = [Windows.Automation.InvokePattern]::Pattern
+    (Wait-RoutePaneControl $Root '添加路由').GetCurrentPattern($invoke).Invoke()
+    $null = Wait-RoutePaneControl $Root '要去哪个 IP 或网段'
+    $null = Wait-RoutePaneControl $Root '下一步'
+    (Wait-RoutePaneControl $Root '取消').GetCurrentPattern($invoke).Invoke()
+    Write-Host 'WebView2 opened and dismissed a draft in the original window.'
+}
+
 # Launch directly, without shell elevation or a console. Never locate an existing app by name.
 $path = (Get-Item -LiteralPath $Exe).FullName
 $image = [IO.File]::ReadAllBytes($path)
@@ -98,6 +108,7 @@ try {
     if ($rendered -and $connected) {
         Write-Host 'UI Automation found the React page and confirmed the routing snapshot loaded.'
         if ($RequireContent) {
+            Test-RoutePaneDraft $root
             Test-RoutePaneLookup $root
             if (Get-NetTCPConnection -State Listen | Where-Object { $_.OwningProcess -eq $app.Id }) {
                 throw 'Desktop process is listening on a TCP port.'

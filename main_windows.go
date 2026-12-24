@@ -14,12 +14,12 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
-	"strings"
 	"time"
 
 	"golang.org/x/sys/windows"
 
 	"routepane/internal/adapters"
+	"routepane/internal/elevation"
 	"routepane/internal/host"
 	"routepane/internal/routing"
 	"routepane/internal/winroute"
@@ -31,46 +31,52 @@ import (
 //go:embed web/assets/style.css web/assets/topology.css web/assets/dialogs.css
 var embedded embed.FS
 
-// Start only this executable. The optional draft is a base64url UI hint.
-func openAdmin(add string, browser bool) error {
-	self, err := os.Executable()
-	if err != nil {
-		return err
+func runElevated(request []byte) ([]byte, error) {
+	reply, err := elevation.Run(request)
+	switch {
+	case errors.Is(err, elevation.ErrCancelled):
+		return nil, routing.ErrElevationCancelled
+	case errors.Is(err, elevation.ErrUncertain):
+		return nil, routing.ErrResultUnknown
+	case errors.Is(err, windows.ERROR_ACCESS_DENIED):
+		return nil, errors.New("Windows 拒绝了本次授权，未更改路由。请联系电脑管理员检查账户权限。")
+	case err != nil:
+		return nil, errors.New("无法通过 Windows 授权完成操作，未更改路由。请检查权限设置后重试。")
+	default:
+		return reply, nil
 	}
-	path, err := windows.UTF16PtrFromString(self)
-	if err != nil {
-		return err
-	}
-	verb, _ := windows.UTF16PtrFromString("runas")
-	var flags []string
-	if browser {
-		flags = append(flags, "-port=0")
-	}
-	if add != "" {
-		flags = append(flags, "-add="+add)
-	}
-	args, err := windows.UTF16PtrFromString(strings.Join(flags, " "))
-	if err != nil {
-		return err
-	}
-	return windows.ShellExecute(0, verb, path, args, nil, windows.SW_SHOWNORMAL)
 }
 
 func main() {
 	port := flag.Int("port", 0, "browser mode on a loopback HTTP port (0 chooses a free port)")
 	noBrowser := flag.Bool("no-browser", false, "browser mode, only print the session URL")
 	add := flag.String("add", "", "open the add wizard (new or encoded draft)")
+	helper := flag.String(elevation.HelperFlag, "", "internal single-operation helper")
 	flag.Parse()
-	browser := *noBrowser
+	// Helper invocations must never open a window, console, or HTTP server.
+	browser, helperMode := *noBrowser, false
 	flag.Visit(func(f *flag.Flag) {
-		if f.Name == "port" {
+		switch f.Name {
+		case "port":
 			browser = true
+		case elevation.HelperFlag:
+			helperMode = true
 		}
 	})
+	if helperMode {
+		if len(os.Args) != 2 || os.Args[1] != "-"+elevation.HelperFlag+"="+*helper || *helper == "" {
+			os.Exit(2)
+		}
+		svc := routing.NewWithBackups(winroute.Table{}, adapters.System{})
+		if err := elevation.Serve(*helper, svc.HandleElevated); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if browser {
 		ensureConsole()
 	}
-	session, fragment, err := newSession(*add, browser)
+	session, fragment, err := newSession(*add)
 	if err == nil {
 		if browser {
 			err = runBrowser(session, fragment, *port, *noBrowser)
@@ -94,7 +100,7 @@ func showStartupError(err error) {
 	windows.MessageBox(0, message, title, windows.MB_OK|windows.MB_ICONERROR)
 }
 
-func newSession(add string, browser bool) (host.Session, string, error) {
+func newSession(add string) (host.Session, string, error) {
 	assets, err := fs.Sub(embedded, "web")
 	if err != nil {
 		return host.Session{}, "", err
@@ -109,16 +115,19 @@ func newSession(add string, browser bool) (host.Session, string, error) {
 	token := base64.RawURLEncoding.EncodeToString(secret)
 	system := adapters.System{}
 	elevated := system.IsElevated()
-	svc := routing.NewWithBackups(winroute.Table{}, system)
-	session := host.Session{Token: token, Assets: assets, Service: svc}
-	if !elevated {
-		session.OpenAdmin = func(seed string) error { return openAdmin(seed, browser) }
+	var svc *routing.Service
+	if elevated {
+		svc = routing.NewWithBackups(winroute.Table{}, system)
+	} else {
+		svc = routing.NewWithElevation(winroute.Table{}, system, runElevated)
 	}
-	return session, sessionFragment(token, add, elevated), nil
+	session := host.Session{Token: token, Assets: assets, Service: svc, Elevated: elevated}
+	return session, sessionFragment(token, add), nil
 }
 
-func sessionFragment(token, add string, elevated bool) string {
-	if elevated && add != "" {
+// -add is an optional UI hint. It never requests access or submits a change.
+func sessionFragment(token, add string) string {
+	if add != "" {
 		if _, err := base64.RawURLEncoding.DecodeString(add); add == "new" || err == nil {
 			return "#" + token + "." + add
 		}
@@ -149,7 +158,7 @@ func runBrowser(session host.Session, fragment string, port int, noBrowser bool)
 	srv := http.Server{
 		Handler:           session.Handler(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
-		WriteTimeout: 2 * time.Minute, IdleTimeout: 60 * time.Second,
+		WriteTimeout: 5 * time.Minute, IdleTimeout: 60 * time.Second,
 		MaxHeaderBytes: 16 << 10,
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -157,13 +166,12 @@ func runBrowser(session host.Session, fragment string, port int, noBrowser bool)
 	stopped := make(chan struct{})
 	go func() {
 		<-ctx.Done()
-		shutdown, done := context.WithTimeout(context.Background(), 5*time.Second)
-		defer done()
-		srv.Shutdown(shutdown)
+		// Allow an in-flight UAC prompt, backup and rollback to finish.
+		srv.Shutdown(context.Background())
 		close(stopped)
 	}()
-	access := "read-only"
-	if session.OpenAdmin == nil {
+	access := "elevate on demand"
+	if session.Elevated {
 		access = "administrator"
 	}
 	fmt.Printf("RoutePane | Windows Route Manager | %s\n\n%s\n\nKeep this private session URL to yourself. Press Ctrl+C to stop.\n", access, url)

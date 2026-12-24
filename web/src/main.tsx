@@ -10,8 +10,8 @@ import {
   Route as RouteIcon,
   ScanSearch,
   Settings,
+  Shield,
   ShieldCheck,
-  ShieldEllipsis,
   Undo2,
   Workflow,
 } from 'lucide-react'
@@ -40,17 +40,8 @@ function App() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [toast, setToast] = useState('')
-  const [modal, setModal] = useState<ModalState | null>(null)
+  const [modal, show] = useState<ModalState | null>(null)
   const pendingDraft = useRef(launchDraft)
-  const show = useCallback(
-    (state: ModalState | null) => {
-      if (state?.kind === 'add' && !data?.elevated) setModal({ kind: 'access', add: true, seed: state.seed })
-      else if (!data?.elevated && (state?.kind === 'edit' || state?.kind === 'delete'))
-        setModal({ kind: 'access' })
-      else setModal(state)
-    },
-    [data?.elevated],
-  )
   const [q, setQuery] = useState<Query>(cleanQuery)
   const [onlyUp, setOnlyUp] = useState(false)
   const [order, setOrder] = useState<Order | null>(null)
@@ -67,8 +58,8 @@ function App() {
       if (id !== seq.current) return
       snapshot.adapters.sort((a, b) => Number(b.up) - Number(a.up) || a.index - b.index)
       setData(snapshot)
-      if (snapshot.elevated && pendingDraft.current !== undefined) {
-        setModal({ kind: 'add', seed: pendingDraft.current ?? undefined })
+      if (pendingDraft.current !== undefined) {
+        show({ kind: 'add', seed: pendingDraft.current ?? undefined })
         pendingDraft.current = undefined
       }
       setUpdateTime(new Date().toLocaleTimeString('zh-CN', { hour12: false }))
@@ -130,7 +121,8 @@ function App() {
     setTimeout(() => URL.revokeObjectURL(a.href), 3000)
   }
   const online = !!data && !error
-  const AccessIcon = data?.elevated ? ShieldCheck : ShieldEllipsis
+  const undo = data?.undo
+  const AccessIcon = data?.elevated ? ShieldCheck : Shield
   return (
     <>
       <header className="topbar">
@@ -153,9 +145,14 @@ function App() {
               {online ? '服务已连接' : loading ? '连接中' : '服务未连接'}
             </span>
             {data && (
-              <button className="access" onClick={() => show({ kind: 'access' })}>
-                <AccessIcon size={17} />
-                {data.elevated ? '管理员模式' : '只读模式'}
+              <button
+                className="access"
+                title="查看哪些操作需要管理员权限"
+                aria-haspopup="dialog"
+                onClick={() => show({ kind: 'access' })}
+              >
+                <AccessIcon size={17} aria-hidden="true" />
+                {data.elevated ? '管理员模式' : '普通权限'}
               </button>
             )}
             <button
@@ -188,12 +185,12 @@ function App() {
             )}
           </div>
           <div className="actions">
-            {data?.elevated && data.undo && (
+            {undo && (
               <button
                 className="btn"
                 disabled={!online}
-                title={'撤销' + data.undo.description}
-                onClick={() => show({ kind: 'undo' })}
+                title={'撤销' + undo.description}
+                onClick={() => show({ kind: 'undo', undo })}
               >
                 <Undo2 size={17} />
                 撤销上一步
@@ -300,11 +297,19 @@ function App() {
                 state={modal}
                 data={data}
                 show={show}
-                notify={setToast}
                 refreshRate={refreshRate}
                 setRate={setRate}
                 compact={compact}
                 setCompact={setCompact}
+                verify={(openTable) => {
+                  show(null)
+                  setData({ ...data, undo: undefined })
+                  if (openTable) {
+                    update(cleanQuery)
+                    navigate('routes')
+                  }
+                  void refresh(true)
+                }}
                 saved={(text) => {
                   setToast(text)
                   show(null)

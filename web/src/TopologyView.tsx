@@ -428,9 +428,7 @@ export function Topology({ data, show, notify, match }: Props) {
                           className="icon-button unlink"
                           title="删除路由"
                           aria-label={'删除路由 ' + r.destination}
-                          onClick={() =>
-                            show(data.elevated ? { kind: 'delete', route: r } : { kind: 'access' })
-                          }
+                          onClick={() => show({ kind: 'delete', route: r })}
                         >
                           <Trash2 size={15} />
                           <span>删除</span>

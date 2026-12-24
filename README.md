@@ -28,9 +28,11 @@ The diagram shows the decision on this computer. RoutePane uses `GetBestRoute2` 
 
 > **Preview feature.** Real UAC transitions, administrator writes, recovery after loss of connectivity and reboot persistence still need [isolated Windows testing](docs/testing.md). Changing a default route can disconnect a remote session immediately. Use a recoverable test machine with local console access.
 
-A normal session is read-only. **添加路由** opens a guided flow. Approving UAC opens a separate administrator window where you can review and confirm the rule. You can also change the metric of an editable route or delete it. Persistence is optional on creation. Changes to an existing persistent route also affect its saved configuration.
+Open **添加路由** (add a route) and review the proposed path in the same window. Viewing, editing a draft and previewing a change need no elevation. The final shield button names the action. In a normal session, Windows asks for permission to add, change, delete or undo one route. Cancelling leaves your form intact. On approval a short-lived helper checks and applies the change, then exits. The main window keeps its original permissions.
 
-Before a write, RoutePane saves the affected route and its intended values under `%LOCALAPPDATA%\RoutePane\Backups` for the administrator account. A backup alone cannot confirm success. **撤销上一步** can undo the last successful change in the same administrator session if the state still matches. Closing the app leaves applied changes in place.
+Persistence is optional on creation. Changes to an existing persistent route also affect its saved configuration. If you explicitly launch RoutePane with administrator rights, confirming a change applies it directly.
+
+Before a write, RoutePane saves the affected route and its intended values under `%LOCALAPPDATA%\RoutePane\Backups` for the administrator account. A backup alone cannot confirm success. **撤销上一步** can undo the last successful change in the original session if the state still matches. Closing the app leaves applied changes in place. If the outcome is uncertain, refresh and check both route stores before doing anything else.
 
 ## Build from source
 

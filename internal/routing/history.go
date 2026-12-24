@@ -89,6 +89,15 @@ func saveBackup(dir string, c *change) error {
 	return errors.Join(err, f.Close())
 }
 
+// The underlying filesystem error may contain the administrator's profile
+// path. Keep it available locally without returning that path to the UI.
+type backupError struct{ cause error }
+
+func (e *backupError) Unwrap() error { return e.cause }
+func (*backupError) Error() string {
+	return "无法保存备份，未更改路由。请管理员检查备份目录权限和可用空间。"
+}
+
 func sameMetric(a, b *uint32) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
@@ -129,7 +138,7 @@ func (s *Service) commit(r Route, from, to *uint32, retain bool) error {
 func (s *Service) Undo(req UndoRequest) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.interfaces.IsElevated() {
+	if s.elevate == nil && !s.interfaces.IsElevated() {
 		return errElevation
 	}
 	c := s.undo
@@ -179,6 +188,39 @@ func hasMetric(row *Route, value *uint32) bool {
 	return row == nil && value == nil || row != nil && value != nil && row.Metric == *value
 }
 
+func describeChange(id string, r Route, from, to state) *change {
+	action := "修改优先级"
+	if to.Active == nil {
+		action = "删除路由"
+	} else if from.Active == nil {
+		action = "添加路由"
+	}
+	path := "直接相连"
+	if r.NextHop != "::" && r.NextHop != "0.0.0.0" {
+		path = "网关 " + r.NextHop
+	}
+	desc := fmt.Sprintf("%s %s（网卡 #%d，%s）", action, r.Destination, r.InterfaceIndex, path)
+	if from.Active != nil && to.Active != nil {
+		desc += fmt.Sprintf(" · 优先级 %d → %d", *from.Active, *to.Active)
+	} else if from.Active != nil {
+		desc += fmt.Sprintf(" · 原优先级 %d", *from.Active)
+	} else if to.Active != nil {
+		desc += fmt.Sprintf(" · 优先级 %d", *to.Active)
+	}
+	if from.Persistent != nil || to.Persistent != nil {
+		desc += " · 涉及重启后保留的配置"
+	}
+	c := &change{
+		UndoInfo: UndoInfo{ID: id, Description: desc},
+		At:       time.Now(), Route: r, LUID: r.LUID, Before: from, After: to,
+	}
+	c.Route.ID, c.Route.Editable = routeID(r), editable(r)
+	if from.Active != nil {
+		c.Route.Metric = *from.Active
+	}
+	return c
+}
+
 func (s *Service) apply(r Route, from, to state) (*change, error) {
 	row, err := s.active(r)
 	if err != nil {
@@ -187,38 +229,22 @@ func (s *Service) apply(r Route, from, to state) (*change, error) {
 	if !hasMetric(row, from.Active) {
 		return nil, errStale
 	}
-	action := "修改优先级"
-	if to.Active == nil {
-		action = "删除路由"
-	} else if from.Active == nil {
-		action = "添加路由"
+	// Everything above is read-only. Only a concrete, validated change
+	// reaches the UAC boundary. Never fall back to a local write on failure.
+	if s.elevate != nil {
+		return s.requestElevation(r, from, to)
+	}
+	if !s.interfaces.IsElevated() {
+		return nil, errElevation
 	}
 	var id [16]byte
 	if _, err = rand.Read(id[:]); err != nil {
 		return nil, err
 	}
-	path := "直接相连"
-	if r.NextHop != "::" && r.NextHop != "0.0.0.0" {
-		path = "网关 " + r.NextHop
-	}
-	desc := fmt.Sprintf("%s %s（网卡 #%d，%s）", action, r.Destination, r.InterfaceIndex, path)
-	if from.Active != nil && to.Active != nil {
-		desc += fmt.Sprintf(" · %d → %d", *from.Active, *to.Active)
-	}
-	if from.Persistent != nil || to.Persistent != nil {
-		desc += " · 涉及重启后保留的配置"
-	}
-	c := &change{
-		UndoInfo: UndoInfo{ID: hex.EncodeToString(id[:]), Description: desc},
-		At:       time.Now(), Route: r, LUID: r.LUID, Before: from, After: to,
-	}
-	c.Route.ID, c.Route.Editable = routeID(r), editable(r)
-	if from.Active != nil {
-		c.Route.Metric = *from.Active
-	}
+	c := describeChange(hex.EncodeToString(id[:]), r, from, to)
 	if s.save != nil {
 		if err := s.save(c); err != nil {
-			return nil, fmt.Errorf("无法保存备份，未更改路由。%w", err)
+			return nil, &backupError{err}
 		}
 	}
 
@@ -246,7 +272,8 @@ func (s *Service) apply(r Route, from, to state) (*change, error) {
 	}
 	if durable {
 		if rollback := s.restore(r, from, to); rollback != nil {
-			return nil, fmt.Errorf("写入未完成，无法确认自动恢复结果，请立即核对网卡和备份 %s。%w", c.ID, errors.Join(err, rollback))
+			s.undo = nil
+			return nil, &clientError{ErrResultUnknown.status, fmt.Sprintf("更改未完成，无法确认是否已恢复原设置。请核对路由表和备份 %s，避免重复提交。", c.ID)}
 		}
 	}
 	return nil, err

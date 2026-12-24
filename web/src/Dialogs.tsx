@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Copy, Info, LoaderCircle, Pencil, ShieldCheck, Trash2, X } from 'lucide-react'
-import { api, message } from './api'
-import type { Draft, ModalState, Snapshot } from './model'
+import { Copy, Info, Pencil, RefreshCw, Shield, ShieldCheck, Trash2, X } from 'lucide-react'
+import { api, ElevationCancelled, message, ResultUnknown } from './api'
+import { ChangeFooter } from './ChangeFooter'
+import type { ModalState, Snapshot } from './model'
 import { getAdapter, isDefault } from './model'
-import { BackupNote, MetricField, RouteSummary, RouteWizard } from './RouteWizard'
+import { ChangeWarning, MetricField, RouteSummary, RouteWizard } from './RouteWizard'
 import { Alert, Details, Select } from './Shared'
 
 const labels = {
@@ -14,13 +15,14 @@ const labels = {
   undo: '撤销最近一次更改',
   delete: '删除路由',
   access: '访问权限',
+  verify: '请核对路由',
 }
 interface Props {
   state: ModalState
   data: Snapshot
   show: (s: ModalState | null) => void
   saved: (s: string) => void
-  notify: (s: string) => void
+  verify: (openTable: boolean) => void
   refreshRate: number
   setRate: (n: number) => void
   compact: boolean
@@ -32,7 +34,7 @@ export function Dialogs({
   data,
   show,
   saved,
-  notify,
+  verify,
   refreshRate,
   setRate,
   compact,
@@ -41,9 +43,10 @@ export function Dialogs({
   const dialog = useRef<HTMLDialogElement>(null)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<Error>()
   const [review, setReview] = useState(false)
   const mode = state.kind
+  const AccessIcon = data.elevated ? ShieldCheck : Shield
   const r = 'route' in state ? state.route : null
   const [retention, setRetention] = useState<number | null | 'unavailable'>()
   useEffect(() => {
@@ -73,7 +76,9 @@ export function Dialogs({
   )
   const [metric, setMetric] = useState(String(r?.metric ?? 5))
   const close = () => {
-    if (!busy) show(null)
+    if (busy) return
+    if (mode === 'verify') verify(false)
+    else show(null)
   }
   useEffect(() => {
     const d = dialog.current!
@@ -90,31 +95,21 @@ export function Dialogs({
       })
   }, [review])
   useEffect(() => {
-    if (error) dialog.current?.querySelector('[role=alert]')?.scrollIntoView({ block: 'nearest' })
+    if (error) dialog.current?.querySelector('.notice')?.scrollIntoView({ block: 'nearest' })
   }, [error])
   async function run(fn: () => Promise<void>) {
-    setError('')
+    if (busy) return
+    setError(undefined)
     setBusy(true)
     try {
       await fn()
     } catch (e) {
-      setError(message(e))
+      if (e instanceof ResultUnknown) show({ kind: 'verify', message: e.message })
+      else setError(e instanceof Error ? e : new Error(message(e)))
     } finally {
       setBusy(false)
     }
   }
-  const cancel = (
-    <button type="button" className="btn" disabled={busy} onClick={close}>
-      取消
-    </button>
-  )
-  const progress = busy && <LoaderCircle className="spin" size={17} />
-  const openAdmin = (add = false, seed?: Draft) =>
-    void run(async () => {
-      await api('admin', 'POST', { confirm: true, add, seed })
-      notify('已启动管理员服务，请切换到新窗口。')
-      show(null)
-    })
   return (
     <dialog
       className={mode === 'add' ? 'wizard-dialog' : undefined}
@@ -137,6 +132,19 @@ export function Dialogs({
             <X size={20} />
           </button>
         </div>
+        {state.kind === 'verify' && (
+          <>
+            <Alert>{state.message}</Alert>
+            <p>请先核对目标地址、网卡和优先级。备份记录保存在授权的管理员账户下。</p>
+            <code className="backup-folder">%LOCALAPPDATA%\RoutePane\Backups</code>
+            <footer>
+              <button className="btn primary" onClick={() => verify(true)}>
+                <RefreshCw size={16} aria-hidden="true" />
+                刷新并查看路由表
+              </button>
+            </footer>
+          </>
+        )}
         {mode === 'detail' && r && (
           <>
             <Details r={r} adapters={data.adapters} />
@@ -161,23 +169,16 @@ export function Dialogs({
                 {copied ? '已复制' : '复制目标'}
               </button>
               {r.editable ? (
-                data.elevated ? (
-                  <>
-                    <button className="btn danger-text" onClick={() => show({ kind: 'delete', route: r })}>
-                      <Trash2 size={16} />
-                      删除
-                    </button>
-                    <button className="btn primary" onClick={() => show({ kind: 'edit', route: r })}>
-                      <Pencil size={16} />
-                      修改优先级
-                    </button>
-                  </>
-                ) : (
-                  <button className="btn primary" onClick={() => openAdmin()} disabled={busy}>
-                    {progress || <ShieldCheck size={17} />}
-                    以管理员身份重启并继续
+                <>
+                  <button className="btn danger-text" onClick={() => show({ kind: 'delete', route: r })}>
+                    <Trash2 size={16} />
+                    删除
                   </button>
-                )
+                  <button className="btn primary" onClick={() => show({ kind: 'edit', route: r })}>
+                    <Pencil size={16} />
+                    修改优先级
+                  </button>
+                </>
               ) : (
                 <button className="btn primary" onClick={close}>
                   关闭
@@ -189,81 +190,47 @@ export function Dialogs({
         {state.kind === 'access' && (
           <div>
             <div className="permission">
-              <ShieldCheck size={23} />
-              {data.elevated ? '管理员模式' : '当前为只读模式'}
+              <AccessIcon size={23} aria-hidden="true" />
+              {data.elevated ? '当前已具备管理员权限' : '仅在更改路由时申请管理员权限'}
             </div>
             <p>
               {data.elevated
-                ? '可以添加路由、修改手动路由的优先级或删除手动路由。系统维护的路由仅供查看。'
-                : '当前可查看、查询和导出路由。添加、修改或删除路由需要 Windows 管理员权限。'}
+                ? '你已使用管理员权限启动 RoutePane。确认更改后会直接执行。如需每次单独授权，请退出后双击应用图标启动。'
+                : '查看、查询、导出和填写表单都无需授权。添加、修改、删除或撤销时，点击带盾牌的确认按钮，Windows 会请你授权。'}
             </p>
             {!data.elevated && (
-              <p>
-                Windows 授权后会打开独立的管理员窗口，当前窗口保持只读。
-                {state.add &&
-                  (state.seed
-                    ? '已选路径会带到新窗口，请核对后再确认添加。'
-                    : '新窗口会直接打开添加向导，确认前不会更改网络。')}
-              </p>
+              <p>授权只用于这次操作，当前窗口仍以普通权限运行。取消授权不会更改路由，已填内容会保留。</p>
             )}
-            {data.elevated && (
-              <p>
-                每次更改前都会在本机备份。可在本次管理员会话中撤销最近一次更改。 在文件资源管理器中打开{' '}
-                <code className="backup-folder">%LOCALAPPDATA%\RoutePane\Backups</code> 可以查看备份记录。
-              </p>
-            )}
+            <p>系统维护的路由仅供查看。最近一次更改可在本窗口撤销，退出应用后无法撤销。</p>
+            <p>
+              每次更改前都会自动备份。要查看备份，请使用授权的管理员账户，在文件资源管理器中打开
+              <code className="backup-folder">%LOCALAPPDATA%\RoutePane\Backups</code>
+            </p>
             <footer>
-              {data.elevated ? (
-                <button className="btn primary" onClick={close}>
-                  知道了
-                </button>
-              ) : (
-                <>
-                  {cancel}
-                  <button
-                    className="btn primary"
-                    disabled={busy}
-                    onClick={() => openAdmin(!!state.add, state.seed)}
-                  >
-                    {progress || <ShieldCheck size={17} />}以管理员身份重启并继续
-                  </button>
-                </>
-              )}
+              <button className="btn primary" onClick={close}>
+                知道了
+              </button>
             </footer>
           </div>
         )}
-        {mode === 'undo' && (
-          <>
-            {data.undo ? (
-              <>
-                <p>即将撤销以下操作，恢复这条路由上次更改前的设置。</p>
-                <div className="undo-description">{data.undo.description}</div>
-                <p className="hint caution">
-                  <Info size={17} />
-                  恢复后立即生效，可能影响当前连接。其他路由保持不变。
-                </p>
-              </>
-            ) : (
-              <p>本次管理员会话中没有可撤销的更改。</p>
-            )}
-            <footer>
-              {cancel}
-              <button
-                type="button"
-                className="btn primary"
-                disabled={busy || !data.undo || !data.elevated}
-                onClick={() =>
-                  void run(async () => {
-                    if (!data.undo || !data.elevated) return
-                    await api('undo', 'POST', { id: data.undo.id })
-                    saved('已撤销最近一次更改')
-                  })
-                }
-              >
-                {progress}确认撤销
-              </button>
-            </footer>
-          </>
+        {state.kind === 'undo' && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void run(async () => {
+                await api('undo', 'POST', { id: state.undo.id })
+                saved('已撤销最近一次更改')
+              })
+            }}
+          >
+            <p>撤销以下操作，恢复这条路由原来的设置。</p>
+            <div className="undo-description">{state.undo.description}</div>
+            <p className="hint caution">
+              <Info size={17} />
+              恢复后立即生效，可能影响当前连接。其他路由保持不变。
+            </p>
+            <ChangeFooter action="undo" elevated={data.elevated} busy={busy} back={close} />
+          </form>
         )}
         {mode === 'settings' && (
           <>
@@ -298,7 +265,7 @@ export function Dialogs({
             close={close}
             review={review}
             setReview={(value) => {
-              setError('')
+              setError(undefined)
               setReview(value)
             }}
             edit={(route) => show({ kind: 'edit', route })}
@@ -314,7 +281,7 @@ export function Dialogs({
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              if (busy || !data.elevated || !r.editable) return
+              if (!r.editable || (mode === 'edit' && Number(metric) === r.metric)) return
               void run(async () => {
                 const key = { id: r.id, expectedMetric: r.metric }
                 if (mode === 'edit') {
@@ -330,26 +297,32 @@ export function Dialogs({
             <RouteSummary {...r} nic={getAdapter(r, data.adapters)} />
             {retained}
             {mode === 'edit' && (
-              <MetricField value={metric} change={setMetric} persistent={typeof retention === 'number'} />
+              <MetricField
+                value={metric}
+                change={setMetric}
+                disabled={busy}
+                persistent={typeof retention === 'number'}
+              />
             )}
             {mode === 'delete' && <p>确定删除这条路由吗？依赖它的设备或网站可能无法访问。</p>}
-            <BackupNote isDefault={isDefault(r)} existing />
-            <footer>
-              {cancel}
-              <button
-                className={'btn ' + (mode === 'delete' ? 'danger' : 'primary')}
-                type="submit"
-                disabled={
-                  busy || !r.editable || !data.elevated || (mode === 'edit' && Number(metric) === r.metric)
-                }
-              >
-                {progress}
-                {mode === 'delete' ? '确认删除' : '保存修改'}
-              </button>
-            </footer>
+            <ChangeWarning isDefault={isDefault(r)} warnPersistent={retention !== null} />
+            <ChangeFooter
+              action={mode}
+              elevated={data.elevated}
+              busy={busy}
+              disabled={!r.editable || (mode === 'edit' && Number(metric) === r.metric)}
+              back={close}
+            />
           </form>
         )}
-        {error && <Alert>{error}</Alert>}
+        {error instanceof ElevationCancelled ? (
+          <div role="status" className="notice cancelled">
+            <Info size={17} aria-hidden="true" />
+            {error.message} 可在此重试。
+          </div>
+        ) : (
+          error && <Alert>{error.message}</Alert>
+        )}
       </div>
     </dialog>
   )

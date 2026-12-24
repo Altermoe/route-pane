@@ -68,7 +68,7 @@ export async function checkTopology(page, fixture, writes) {
 
   await button('删除路由 ' + managed.destination).click()
   assert.equal(writes.length, initialWrites)
-  await button('确认删除').click()
+  await button('授权并删除').click()
   await dialog.waitFor({ state: 'detached' })
   await page.locator('[data-target="gateway"]').waitFor({ state: 'detached' })
   assert.deepEqual(writes.slice(initialWrites), [
@@ -79,7 +79,7 @@ export async function checkTopology(page, fixture, writes) {
   await port.click()
   await dialog.getByLabel('要去哪个 IP 或网段').fill('203.0.113.0/24')
   await button('下一步').click()
-  await button('确认添加').click()
+  await button('授权并添加').click()
   await dialog.waitFor({ state: 'detached' })
   await page.locator('.target-node').getByText('203.0.113.0/24', { exact: true }).waitFor()
   assert.deepEqual(writes.at(-1), {

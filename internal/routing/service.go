@@ -41,6 +41,7 @@ type Service struct {
 	mu         sync.RWMutex
 	undo       *change
 	save       func(*change) error
+	elevate    func([]byte) ([]byte, error)
 	resolve    func(context.Context, string, string) ([]netip.Addr, error)
 }
 
@@ -67,7 +68,7 @@ func invalid(message string) error  { return &clientError{http.StatusBadRequest,
 func conflict(message string) error { return &clientError{http.StatusConflict, message} }
 
 var (
-	errElevation = &clientError{http.StatusForbidden, "请以管理员身份启动本地服务后再修改路由。"}
+	errElevation = &clientError{http.StatusForbidden, "Windows 未授予更改路由的权限，请确认账户有管理员权限。"}
 	errStale     = conflict("路由已发生变化，请刷新路由表后重试。")
 	errDuplicate = conflict("这张网卡已存在相同目标和网关的路由，请在详情中查看或修改。")
 )
@@ -141,7 +142,7 @@ func (s *Service) Snapshot() (Snapshot, error) {
 		return Snapshot{}, fmt.Errorf("无法读取路由表：%w", err)
 	}
 	out := Snapshot{Routes: make([]Route, len(routes)), Adapters: adapters, Elevated: s.interfaces.IsElevated()}
-	if out.Elevated && s.undo != nil {
+	if (out.Elevated || s.elevate != nil) && s.undo != nil {
 		info := s.undo.UndoInfo
 		out.Undo = &info
 	}
@@ -225,18 +226,36 @@ func newRoute(req CreateRequest) (Route, error) {
 func (s *Service) Create(req CreateRequest) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.interfaces.IsElevated() {
+	if s.elevate == nil && !s.interfaces.IsElevated() {
 		return errElevation
 	}
 	r, err := newRoute(req)
 	if err != nil {
 		return err
 	}
+	if err := s.checkAdapter(&r); err != nil {
+		return err
+	}
+	routes, err := s.table.Routes()
+	if err != nil {
+		return fmt.Errorf("无法读取路由表：%w", err)
+	}
+	for _, existing := range routes {
+		if existing.Destination == r.Destination && existing.NextHop == r.NextHop && existing.InterfaceIndex == r.InterfaceIndex {
+			return errDuplicate
+		}
+	}
+	return s.commit(r, nil, &r.Metric, req.Persistent)
+}
+
+// The first check binds the adapter. A subsequent check with a nonzero
+// LUID must find that same adapter, even if Windows has reused its index.
+func (s *Service) checkAdapter(r *Route) error {
 	adapters, err := s.interfaces.List()
 	if err != nil {
 		return fmt.Errorf("无法读取网络接口：%w", err)
 	}
-	a := adapterFor(adapters, r)
+	a := adapterFor(adapters, *r)
 	if a == nil || !a.Up {
 		return conflict("所选接口不存在或未连接，请刷新后重新选择。")
 	}
@@ -254,22 +273,13 @@ func (s *Service) Create(req CreateRequest) error {
 		return conflict("所选接口没有对应 IP 版本的地址。")
 	}
 	r.LUID = a.LUID
-	routes, err := s.table.Routes()
-	if err != nil {
-		return fmt.Errorf("无法读取路由表：%w", err)
-	}
-	for _, existing := range routes {
-		if existing.Destination == r.Destination && existing.NextHop == r.NextHop && existing.InterfaceIndex == r.InterfaceIndex {
-			return errDuplicate
-		}
-	}
-	return s.commit(r, nil, &r.Metric, req.Persistent)
+	return nil
 }
 
 // Always resolve the current row under the write lock. Client-supplied row
 // attributes must never determine editability or be written back to the OS.
 func (s *Service) current(req ChangeRequest) (Route, error) {
-	if !s.interfaces.IsElevated() {
+	if s.elevate == nil && !s.interfaces.IsElevated() {
 		return Route{}, errElevation
 	}
 	if req.ID == "" || req.ExpectedMetric == nil {
