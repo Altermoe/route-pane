@@ -1,6 +1,7 @@
 import type { Draft } from './model'
 
 const key = 'routepilot-session'
+const desktop = window.location.hostname === 'wails.localhost'
 const [fragment, add] = window.location.hash.slice(1).split('.')
 if (fragment) {
   sessionStorage.setItem(key, fragment)
@@ -27,7 +28,12 @@ export function initialDraft(): Draft | null | undefined {
 }
 
 export async function api<T>(path: string, method = 'GET', input?: unknown): Promise<T> {
-  if (!token) throw Error('缺少访问凭据，请从 RoutePilot 服务窗口重新打开完整链接。')
+  if (!token)
+    throw Error(
+      desktop
+        ? '会话已失效，请重新启动 RoutePilot。'
+        : '缺少访问凭据，请从 RoutePilot 服务窗口重新打开完整链接。',
+    )
   let response: Response
   try {
     response = await fetch('/api/' + path, {
@@ -48,6 +54,7 @@ export async function api<T>(path: string, method = 'GET', input?: unknown): Pro
     )
   }
   if (response.status === 204) return undefined as T
+  if (desktop && response.status === 401) throw Error('会话已失效，请重新启动 RoutePilot。')
   const result = await response.json()
   if (!response.ok) throw Error(result.error || '请求失败，请刷新后重试。')
   return result

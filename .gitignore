@@ -2,6 +2,7 @@
 /web/assets/app.js
 /bin/
 /artifacts/
+/rsrc_windows_*.syso
 *.log
 *.test.exe
 *.exe

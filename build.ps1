@@ -17,9 +17,11 @@ try {
     if ($LASTEXITCODE) { throw 'UI build failed' }
     npm.cmd test
     if ($LASTEXITCODE) { throw 'Frontend tests failed' }
-    go test ./...
+    go run ./internal/buildres
+    if ($LASTEXITCODE) { throw 'Windows resource generation failed' }
+    go test -tags production ./...
     if ($LASTEXITCODE) { throw 'Tests failed' }
-    go build -trimpath -o bin/RoutePilot.exe .
+    go build -tags production -trimpath -ldflags '-H windowsgui -s -w' -o bin/RoutePilot.exe .
     if ($LASTEXITCODE) { throw 'Build failed' }
     Write-Host "Built $PSScriptRoot\bin\RoutePilot.exe"
     if ($Run) { & .\bin\RoutePilot.exe }

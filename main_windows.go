@@ -9,12 +9,12 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
-	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -29,7 +29,7 @@ import (
 var embedded embed.FS
 
 // Start only this executable. The optional draft is a base64url UI hint.
-func openAdmin(add string) error {
+func openAdmin(add string, browser bool) error {
 	self, err := os.Executable()
 	if err != nil {
 		return err
@@ -39,47 +39,110 @@ func openAdmin(add string) error {
 		return err
 	}
 	verb, _ := windows.UTF16PtrFromString("runas")
-	var args *uint16
+	var flags []string
+	if browser {
+		flags = append(flags, "-port=0")
+	}
 	if add != "" {
-		args, err = windows.UTF16PtrFromString("-add=" + add)
-		if err != nil {
-			return err
-		}
+		flags = append(flags, "-add="+add)
+	}
+	args, err := windows.UTF16PtrFromString(strings.Join(flags, " "))
+	if err != nil {
+		return err
 	}
 	return windows.ShellExecute(0, verb, path, args, nil, windows.SW_SHOWNORMAL)
 }
 
 func main() {
-	port := flag.Int("port", 0, "loopback HTTP port (0 chooses a free port)")
-	noBrowser := flag.Bool("no-browser", false, "only print the session URL")
+	port := flag.Int("port", 0, "browser mode on a loopback HTTP port (0 chooses a free port)")
+	noBrowser := flag.Bool("no-browser", false, "browser mode, only print the session URL")
 	add := flag.String("add", "", "open the add wizard (new or encoded draft)")
 	flag.Parse()
-	assets, _ := fs.Sub(embedded, "web")
-	if _, err := fs.Stat(assets, "assets/app.js"); err != nil {
-		log.Fatal("Missing UI bundle. Run npm ci && npm run build before go build.")
+	browser := *noBrowser
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "port" {
+			browser = true
+		}
+	})
+	if browser {
+		ensureConsole()
 	}
-	listener, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(*port)))
-	if err != nil {
-		log.Fatal(err)
-	}
-	addr := listener.Addr().String()
-	secret := make([]byte, 32)
-	if _, err = rand.Read(secret); err != nil {
-		log.Fatal(err)
-	}
-	token := base64.RawURLEncoding.EncodeToString(secret)
-	url := "http://" + addr + "/#" + token
-	system := adapters.System{}
-	if system.IsElevated() && *add != "" {
-		if _, err := base64.RawURLEncoding.DecodeString(*add); *add == "new" || err == nil {
-			url += "." + *add
+	session, fragment, err := newSession(*add, browser)
+	if err == nil {
+		if browser {
+			err = runBrowser(session, fragment, *port, *noBrowser)
+		} else {
+			err = runDesktop(session, fragment)
 		}
 	}
-	svc := routing.NewWithBackups(winroute.Table{}, system)
-	session := host.Session{Addr: addr, Token: token, Assets: assets, Service: svc}
-	if !system.IsElevated() {
-		session.OpenAdmin = openAdmin
+	if err != nil {
+		if browser {
+			fmt.Fprintln(os.Stderr, err)
+		} else {
+			showStartupError(err)
+		}
+		os.Exit(1)
 	}
+}
+
+func showStartupError(err error) {
+	title, _ := windows.UTF16PtrFromString("RoutePilot")
+	message, _ := windows.UTF16PtrFromString("无法启动 RoutePilot。\n\n" + err.Error())
+	windows.MessageBox(0, message, title, windows.MB_OK|windows.MB_ICONERROR)
+}
+
+func newSession(add string, browser bool) (host.Session, string, error) {
+	assets, err := fs.Sub(embedded, "web")
+	if err != nil {
+		return host.Session{}, "", err
+	}
+	if _, err := fs.Stat(assets, "assets/app.js"); err != nil {
+		return host.Session{}, "", errors.New("缺少内嵌界面资源，请使用 build.ps1 重新构建。")
+	}
+	secret := make([]byte, 32)
+	if _, err = rand.Read(secret); err != nil {
+		return host.Session{}, "", err
+	}
+	token := base64.RawURLEncoding.EncodeToString(secret)
+	system := adapters.System{}
+	elevated := system.IsElevated()
+	svc := routing.NewWithBackups(winroute.Table{}, system)
+	session := host.Session{Token: token, Assets: assets, Service: svc}
+	if !elevated {
+		session.OpenAdmin = func(seed string) error { return openAdmin(seed, browser) }
+	}
+	return session, sessionFragment(token, add, elevated), nil
+}
+
+func sessionFragment(token, add string, elevated bool) string {
+	if elevated && add != "" {
+		if _, err := base64.RawURLEncoding.DecodeString(add); add == "new" || err == nil {
+			return "#" + token + "." + add
+		}
+	}
+	return "#" + token
+}
+
+// A windowsgui binary has no console on double-click. Keep redirected pipes
+// (including the Playwright launcher) intact in explicit browser mode.
+func ensureConsole() {
+	if h, err := windows.GetStdHandle(windows.STD_OUTPUT_HANDLE); err == nil && h != 0 {
+		return
+	}
+	if ok, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("AllocConsole").Call(); ok != 0 {
+		if f, err := os.OpenFile("CONOUT$", os.O_WRONLY, 0); err == nil {
+			os.Stdout, os.Stderr = f, f
+		}
+	}
+}
+
+func runBrowser(session host.Session, fragment string, port int, noBrowser bool) error {
+	listener, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		return err
+	}
+	session.Addr = listener.Addr().String()
+	url := "http://" + session.Addr + "/" + fragment
 	srv := http.Server{
 		Handler:           session.Handler(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
@@ -97,21 +160,22 @@ func main() {
 		close(stopped)
 	}()
 	access := "read-only"
-	if system.IsElevated() {
+	if session.OpenAdmin == nil {
 		access = "administrator"
 	}
 	fmt.Printf("RoutePilot | Windows Route Manager | %s\n\n%s\n\nKeep this private session URL to yourself. Press Ctrl+C to stop.\n", access, url)
-	if !*noBrowser {
+	if !noBrowser {
 		p, err := windows.UTF16PtrFromString(url)
 		if err == nil {
 			err = windows.ShellExecute(0, nil, p, nil, nil, windows.SW_SHOWNORMAL)
 		}
 		if err != nil {
-			log.Printf("Open the URL above in your browser (%v).", err)
+			fmt.Fprintf(os.Stderr, "Open the URL above in your browser (%v).\n", err)
 		}
 	}
 	if err := srv.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
-		log.Fatal(err)
+		return err
 	}
 	<-stopped
+	return nil
 }

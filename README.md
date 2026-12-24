@@ -1,6 +1,10 @@
 # RoutePilot · Windows 路由管理
 
-双击 `bin\RoutePilot.exe`，默认浏览器会打开 **我的上网路径**。这里能看出电脑从哪张网卡上网、哪些地址走 VPN，也能查询某个网站或 IP 会走哪条路。使用期间请保留服务窗口，用完在该窗口按 Ctrl+C。关闭网页不会停止本地服务。
+双击 [RoutePilot.exe](bin/RoutePilot.exe)，在独立 Windows 窗口里查看 **我的上网路径**。这里能看出电脑从哪张网卡上网、哪些地址走 VPN，也能查询某个网站或 IP 会走哪条路。默认启动不显示控制台、不打开外部浏览器，也不需要监听本机端口。
+
+桌面版使用 Wails v3 和系统的 **Microsoft Edge WebView2 Runtime**。运行 EXE 无需安装 Go、Node.js 或 Wails CLI。若系统缺少 WebView2，可安装[微软运行时](https://developer.microsoft.com/microsoft-edge/webview2/)或使用下方的浏览器兼容模式。当前发布目标为 Windows x64。
+
+关闭窗口会结束该窗口的会话。请等正在进行的更改完成再退出。普通窗口与管理员窗口独立，已提交的路由不会因关闭应用而回退。托盘、单实例和设置持久化等后续功能见 [Windows 桌面计划](docs/windows-desktop-plan.md)。
 
 ## 查看上网路径
 
@@ -42,7 +46,7 @@
 - **重启电脑后保留** 默认关闭。关闭时只添加活动路由，重启或网络重新连接后可能消失。开启时同时配置 Windows 持久路由。退出 RoutePilot 不会自动撤销网络更改。
 - 手动路由详情会读取持久配置。修改优先级或删除时，如果存在同一条持久路由，会同步处理。程序使用 Windows 自带的 PowerShell、NetTCPIP 模块和 netsh，在写入前核对配置，无法确定时停止写入。
 - **操作前自动备份**。管理员服务会将本次涉及的单条路由、网卡标识、活动与持久优先级的原值和计划值保存到 `%LOCALAPPDATA%\RoutePilot\Backups` 中的 JSON 文件。备份失败会阻止写入。文件保存在管理员账户下，可能包含内网地址，请妥善保管。记录在操作前生成，不能据此断定写入成功。
-- **撤销上一步** 可恢复当前管理员服务最近一次成功更改，刷新网页后仍可用。撤销会再次检查网卡和两份配置。网卡已断开、路由被其他程序更改或存在冲突时，程序会拒绝覆盖。退出管理员服务后，备份文件仍在，不能通过界面重放历史文件。
+- **撤销上一步** 可恢复当前管理员会话最近一次成功更改，刷新后仍可用。撤销会再次检查网卡和两份配置。网卡已断开、路由被其他程序更改或存在冲突时，程序会拒绝覆盖。退出管理员会话后，备份文件仍在，不能通过界面重放历史文件。
 - **更改默认出口可能中断上网或远程会话。** 建议保留本机管理员窗口，先用临时规则验证。若网络异常，在本机点击 **撤销上一步** 并确认。程序不会根据连通性自行回退。
 
 ## 专业查询与导出
@@ -53,29 +57,36 @@
 
 **网络接口** 展示连接状态、地址、网关、速率、MTU 等信息，点击 **查看关联路由** 可返回已筛选的表格。设置中可切换紧凑表格、更改自动刷新间隔或关闭刷新。默认每 30 秒刷新一次，网页隐藏或打开弹窗时暂停。
 
-## 启动参数
+## 浏览器兼容模式
 
-程序只监听 `127.0.0.1`，每次启动生成独立的私有链接。若浏览器未自动打开，请复制服务窗口中的完整链接。不要分享链接或包含链接的截图。也可从 PowerShell 指定端口并禁止自动打开网页。
+显式指定 `-port` 或 `-no-browser` 时使用原有本机服务。程序只监听 `127.0.0.1`，每次启动生成独立的私有链接。请勿分享链接或包含链接的截图。关闭网页不会停止兼容模式的服务，请在服务控制台按 Ctrl+C 退出。
 
 ```powershell
+# 随机端口，打开默认浏览器
+.\bin\RoutePilot.exe -port 0
+
+# 指定端口，只输出会话链接
 .\bin\RoutePilot.exe -port 8790 -no-browser
 ```
 
 ## 构建和验证
 
-已在 Windows x64、Go 1.26.5、Node.js 26 和 Microsoft Edge 上验证。建议使用 Go 1.26 或更高版本及 Node.js 24 或更高版本。首次构建需要下载依赖。
+开发环境建议使用 Windows x64、Go 1.26 或更高版本及 Node.js 24 或更高版本。首次构建需要下载依赖。Go 模块锁定 Wails v3.2.0，无需额外的 Wails CLI。
 
 ```powershell
 .\build.ps1
 .\bin\RoutePilot.exe
 ```
 
-构建脚本会安装锁定的前端依赖、检查 TypeScript、生成浏览器资源、运行前端和 Go 测试并生成单个 EXE。依赖已安装时可运行 `.\build.ps1 -SkipInstall -Run`。更改 Web 界面后需要重新构建 EXE。重新构建前请关闭正在运行的旧版本。
+构建脚本会安装前端依赖、检查 TypeScript、打包页面、从现有 SVG 生成 Windows 图标及应用清单、运行前端与 Go 测试，最后按 `production` 和 Windows GUI 子系统构建单个 EXE。依赖已安装时可运行 `.\build.ps1 -SkipInstall -Run`。更改界面后需要重新构建 EXE。重新构建前请关闭正在运行的旧版本。
 
 ```powershell
+.\scripts\check-desktop.ps1 -RequireContent
 npm.cmd test
 npm.cmd run test:e2e
 ```
+
+桌面测试需要交互式 Windows 会话。它会打开构建产物，检查窗口可见性和退出行为。`-RequireContent` 还会使用 Windows UI Automation 核对页面和连接状态、查询 `127.0.0.1`，并检查主进程没有 TCP 监听。脚本仅关闭自己启动的实例。
 
 浏览器测试使用已构建的 EXE 和本机 Edge。可在当前 PowerShell 窗口设置 `$env:BROWSER_CHANNEL = 'chrome'` 改用已安装的 Chrome。测试允许读取真实路由与网卡信息、查询回环地址和 localhost。提权、添加、修改、删除、撤销、域名多地址切换和 1,000 条路由滚动使用模拟数据。测试结束后会停止测试服务。真实管理员写入、断网恢复和重启后留存未在本机执行验证。
 
@@ -85,7 +96,9 @@ npm.cmd run test:e2e
 
 | 目录 | 作用 |
 | --- | --- |
-| `main_windows.go` | 绑定本机回环地址、加载内嵌资源、启动浏览器、请求 Windows 管理员授权。 |
+| `main_windows.go` | 创建会话、加载内嵌资源、请求 Windows 管理员授权，按参数选择桌面或浏览器入口。 |
+| `desktop_windows.go` | Wails v3 窗口、WebView2 检查、内存中的请求处理和退出保护。普通与管理员窗口使用各自的 WebView2 数据目录。 |
+| `internal/buildres` | 生成 EXE 图标、启动权限和高 DPI 应用清单。 |
 | `internal/host` | 同源 HTTP API、会话凭据、请求大小和字段校验。 |
 | `internal/winroute` | 通过 Windows IP Helper 读取、查询及修改活动路由，通过 NetTCPIP 与 netsh 核对及写入持久路由。 |
 | `internal/adapters` | 通过 `GetAdaptersAddresses` 读取网卡信息，检查进程令牌权限。 |
