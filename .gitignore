@@ -1,0 +1,7 @@
+/node_modules/
+/web/assets/app.js
+/bin/
+/artifacts/
+*.log
+*.test.exe
+*.exe

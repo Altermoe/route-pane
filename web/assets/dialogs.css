@@ -1,0 +1,230 @@
+.wizard-dialog {
+  width: min(616px, 94vw);
+  max-height: min(94dvh, calc(100% - 16px));
+}
+.dialog-header h2:focus {
+  outline: none;
+}
+.scenario-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.scenario-cards button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 13px 14px;
+  gap: 3px;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: #354867;
+  text-align: left;
+  white-space: normal;
+}
+.scenario-cards svg {
+  color: #667fa7;
+  margin-bottom: 6px;
+}
+.scenario-cards button:hover {
+  background: #f7faff;
+  border-color: #93b8fd;
+}
+.scenario-cards button[aria-pressed='true'] {
+  color: #1b59d5;
+  border-color: #5087f6;
+  background: linear-gradient(125deg, #eff5ff, #f6faff);
+  box-shadow: inset 0 0 0 0.5px #5087f6;
+}
+.scenario-cards [aria-pressed='true'] svg {
+  color: var(--blue);
+}
+.scenario-cards .scenario-check {
+  color: var(--blue);
+  position: absolute;
+  top: 13px;
+  right: 14px;
+  stroke-width: 2.7;
+}
+.scenario-cards strong {
+  font-weight: 600;
+}
+.path-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+}
+.path-fields .field {
+  min-width: 0;
+  margin-bottom: 8px;
+}
+.route-wizard .field small,
+.metric-field small {
+  margin: -2px 0 0;
+}
+.wizard-settings,
+.wizard-settings button,
+.persist-switch,
+.backup-note,
+.route-preview strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+.wizard-settings {
+  justify-content: space-between;
+  min-height: 40px;
+  flex-wrap: wrap;
+  margin-bottom: 9px;
+}
+.wizard-settings button {
+  font-weight: 500;
+  color: #506383;
+  min-height: 32px;
+}
+.wizard-settings button:hover,
+.wizard-settings button[aria-expanded='true'] {
+  color: var(--blue);
+}
+.wizard-settings button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.persist-switch {
+  cursor: pointer;
+  color: #415471;
+  min-height: 32px;
+  gap: 10px;
+}
+.persist-switch input[type='checkbox'] {
+  appearance: none;
+  position: relative;
+  width: 34px;
+  height: 19px;
+  border-radius: 20px;
+  background: #a0afc4;
+  transition: background 0.15s;
+}
+.persist-switch input::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 13px;
+  height: 13px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #14264d2b;
+  transition: transform 0.15s;
+}
+.persist-switch input[type='checkbox']:checked {
+  background: var(--blue);
+}
+.persist-switch input:checked::before {
+  transform: translateX(15px);
+}
+.route-wizard .metric-field {
+  background: #f7f9fc;
+  border-radius: 9px;
+  padding: 14px;
+  margin-bottom: 13px;
+}
+.route-preview {
+  padding: 13px 16px;
+  border-radius: 10px;
+  background: #eef5ff;
+  color: #205aca;
+  overflow-wrap: anywhere;
+}
+.route-preview strong {
+  font-weight: 600;
+}
+.route-preview p {
+  color: #425d83;
+  line-height: 1.65;
+  font-size: 13px;
+  margin: 5px 0 0;
+}
+.route-preview b {
+  color: #1e4eab;
+  font-weight: 600;
+}
+.priority-note {
+  display: block;
+  margin-top: 5px;
+  color: #a34c18;
+}
+.backup-note {
+  margin-top: 16px;
+  color: #516884;
+  font-size: 12.5px;
+  align-items: flex-start;
+}
+.backup-note svg {
+  margin-top: 1px;
+  color: #108566;
+}
+.backup-folder {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.route-wizard footer {
+  margin-top: 18px;
+  padding-top: 16px;
+}
+.undo-description {
+  overflow-wrap: anywhere;
+  font-weight: 500;
+  margin-top: 13px;
+  padding: 14px 15px;
+  background: #f7f9fc;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+@media (max-width: 560px) {
+  .scenario-cards {
+    gap: 6px;
+    margin-bottom: 15px;
+  }
+  .scenario-cards button {
+    padding: 11px 6px;
+    align-items: center;
+    text-align: center;
+    font-size: 13px;
+  }
+  .scenario-cards svg {
+    margin-bottom: 3px;
+  }
+  .scenario-cards .scenario-check {
+    top: 6px;
+    right: 5px;
+    width: 12px;
+  }
+  .scenario-cards small {
+    display: none;
+  }
+  .path-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+  .route-preview {
+    padding: 11px 13px;
+  }
+}
+@media (forced-colors: active) {
+  .persist-switch input[type='checkbox'] {
+    appearance: auto;
+  }
+  .persist-switch input::before {
+    display: none;
+  }
+}
+.retention {
+  font-size: 13px;
+  color: #495f7f;
+  margin-top: 14px;
+}

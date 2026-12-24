@@ -1,0 +1,31 @@
+{
+  "name": "routepilot",
+  "type": "module",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "preview": "node scripts/preview.mjs",
+    "format": "prettier --write web/src web/test web/assets/*.css scripts/*.mjs web/index.html",
+    "build": "tsc --noEmit && node scripts/build.mjs",
+    "test": "node --test web/test/*.test.mjs",
+    "test:e2e": "node scripts/check-ui.mjs"
+  },
+  "prettier": {
+    "printWidth": 110,
+    "semi": false,
+    "singleQuote": true
+  },
+  "dependencies": {
+    "lucide-react": "0.577.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "esbuild": "0.27.4",
+    "playwright-core": "^1.58.2",
+    "prettier": "3.8.1",
+    "typescript": "5.9.3"
+  }
+}
