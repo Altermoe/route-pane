@@ -15,6 +15,8 @@ Close the app before rebuilding. Use `.\build.ps1 -SkipInstall` after the initia
 
 ## Make a small change
 
+Design new features for first-time users. Follow the [interface guidelines](AGENTS.md). Let people preview the effect before requesting access. Use the shared shield and action label for the final step, preserve input on cancellation and show how to check an uncertain result.
+
 1. Create a branch and add a regression test for the behavior. Keep unrelated formatting changes out of the diff. Use `gofmt` for Go and the pinned Prettier configuration for frontend files.
 2. Use documentation addresses and simulated adapters. Never rely on the reviewer's machine having a particular route. Use the existing table and interface test doubles to cover success, cancellation, partial failure and undo. Keep OS writes and real elevation out of automated tests.
 3. Keep the [Chinese manual](README.zh-CN.md) and [English overview](README.md) accurate. To update screenshots, run `npm.cmd run preview` after the UI build and inspect the resulting `docs/*.png`. This uses mock data.
